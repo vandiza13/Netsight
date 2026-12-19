@@ -23,7 +23,7 @@ class SystemUpdateCheckTest extends TestCase
         Config::set('netsight.license.key', 'test-license-key');
         Cache::put(LicenseGuardMiddleware::CACHE_KEY, 'valid', 3600);
         Cache::forget(SystemUpdateController::CACHE_KEY);
-        Config::set('netsight.version', '3.0.0');
+        Config::set('netsight.version', '1.0.0');
         Config::set('netsight.updates.enabled', true);
         Config::set('netsight.updates.channel', 'stable');
         Config::set('netsight.updates.releases_url', 'https://central.test/api/v1/releases');
@@ -54,8 +54,8 @@ class SystemUpdateCheckTest extends TestCase
     {
         Http::fake([
             'https://central.test/api/v1/releases*' => Http::response([
-                'version' => 'v3.1.0',
-                'min_from_version' => '3.0.0',
+                'version' => 'v1.1.0',
+                'min_from_version' => '1.0.0',
                 'requires_vpn_restart' => true,
                 'requires_acs_setup' => false,
                 'breaking_changes' => ['Rename old queue'],
@@ -68,8 +68,8 @@ class SystemUpdateCheckTest extends TestCase
 
         $res->assertOk()
             ->assertJson([
-                'current_version' => '3.0.0',
-                'latest_version' => '3.1.0',
+                'current_version' => '1.0.0',
+                'latest_version' => '1.1.0',
                 'update_available' => true,
                 'requires_vpn_restart' => true,
                 'requires_acs_setup' => false,
@@ -90,7 +90,7 @@ class SystemUpdateCheckTest extends TestCase
         $this->getJson('/api/system/version')
             ->assertOk()
             ->assertJson([
-                'current_version' => '3.0.0',
+                'current_version' => '1.0.0',
                 'update_available' => false,
                 'check_status' => 'offline',
             ]);
@@ -100,8 +100,8 @@ class SystemUpdateCheckTest extends TestCase
     {
         Cache::put(SystemUpdateController::CACHE_KEY, [
             'check_status' => 'ok',
-            'latest_version' => '3.0.0',
-            'min_from_version' => '3.0.0',
+            'latest_version' => '1.0.0',
+            'min_from_version' => '1.0.0',
             'requires_vpn_restart' => false,
             'requires_acs_setup' => false,
             'breaking_changes' => [],
@@ -111,17 +111,17 @@ class SystemUpdateCheckTest extends TestCase
 
         Http::fake([
             'https://central.test/api/v1/releases*' => Http::response([
-                'version' => '3.2.0',
-                'changelog_url' => 'https://docs.vandiza.com/3.2.0',
+                'version' => '1.2.0',
+                'changelog_url' => 'https://docs.vandiza.com/1.2.0',
             ], 200),
         ]);
 
         Sanctum::actingAs($this->createStaff('ADMIN'));
         $this->getJson('/api/system/version')->assertJson(['update_available' => false]);
         $this->getJson('/api/system/version?refresh=1')->assertJson([
-            'latest_version' => '3.2.0',
+            'latest_version' => '1.2.0',
             'update_available' => true,
-            'changelog_url' => 'https://docs.vandiza.com/3.2.0',
+            'changelog_url' => 'https://docs.vandiza.com/1.2.0',
         ]);
     }
 

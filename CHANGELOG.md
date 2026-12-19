@@ -2,6 +2,21 @@
 
 Semua pembaruan pada aplikasi Netsight akan dicatat di file ini agar terstruktur dan mudah dilacak sebelum di-deploy ke Production.
 
+Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`**):
+- **MAJOR (`1.x.x`):** Perubahan arsitektur besar / *breaking change* yang tidak kompatibel mundur.
+- **MINOR (`1.X.0`):** Penambahan **fitur baru** (mis. `1.1.0`, `1.2.0`).
+- **PATCH (`1.x.X`):** Perbaikan bug (*patching*) atau penyempurnaan pada fitur yang sudah ada (mis. `1.0.1`, `1.0.2`).
+
+## [1.0.0] - 2026-12-19
+
+### Baseline Rilis Immutable & Self-Hosted / On-Premise
+- **[ADDED]** Menetapkan **`v1.0.0`** sebagai baseline rilis resmi (sinkron dengan `VERSION`, label Docker, manifest rilis, dan tampilan TopBar).
+- **[ADDED]** Pipeline CI/CD *Build Once → Smoke Test → Promote* dengan 3 image immutable (`netsight-app`, `netsight-web`, dan `netsight-vpn` berversi terpisah di `docker/vpn/VERSION`).
+- **[ADDED]** Engine CLI `netsight-ctl` (install online/offline, check, update atomik + auto-backup + auto-rollback, restore, GeoIP, status, doctor), `deploy/compose.base.yml`, `deploy/env.defaults`, dan banner notifikasi update khusus `ADMIN`.
+- **[ADDED]** Built-in Dual-Engine VPN Server (WireGuard RouterOS v7+ & OpenVPN TCP RouterOS v6.43+), ACS TR-069 Fase 0–5 + alert read/dedup, OLT SNMP, Network Map, dan Torch Live Diagnostics.
+- **[FIXED]** Hardening keamanan lisensi (`NETSIGHT_PUBLIC_KEY` fail-closed di production, verifikasi RSA sebelum simpan ke `storage/app/license.key`), `.dockerignore`, penutupan `/debug-log`, penghapusan `public/test_snmp.php`, dan penghapusan `chmod 666 .env`.
+- **[CHANGED]** Standar infrastruktur instalasi baru: `postgres:17-alpine` (override `postgres:16-alpine` tetap didukung untuk VPS lama) dan `redis:7.4-alpine`.
+
 ## [Unreleased / Ready to Deploy] - 2026-08-01
 
 ### UI/UX & Data Tampilan

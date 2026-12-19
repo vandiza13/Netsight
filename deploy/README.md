@@ -2,6 +2,13 @@
 
 Seluruh instalasi dan pembaruan server Self-Hosted / On-Premise dikelola lewat CLI `netsight-ctl` menggunakan image immutable berversi (`netsight-app`, `netsight-web`, `netsight-vpn`). Server klien **tidak pernah** melakukan `docker compose --build`.
 
+## Aturan Penomoran Versi (`vMAJOR.MINOR.PATCH`)
+
+- **`MAJOR` (`1.x.x`):** Perubahan arsitektur besar atau *breaking change* yang tidak kompatibel mundur.
+- **`MINOR` (`1.X.0`):** Penambahan **fitur baru** (contoh: `1.1.0`, `1.2.0`).
+- **`PATCH` (`1.x.X`):** Perbaikan bug (*patching*) atau penyempurnaan pada fitur yang sudah ada (contoh: `1.0.1`, `1.0.2`).
+- Versi baseline pertama rilis immutable dimulai dari **`v1.0.0`** (sinkron dengan file `VERSION`). Image `netsight-vpn` memiliki versi sendiri di `docker/vpn/VERSION` agar tunnel VPN tidak ikut restart saat update aplikasi rutin.
+
 ## 1. Fresh Install
 
 ### A. Mode Online (VPS / Server dengan Internet)
@@ -18,7 +25,7 @@ sudo bash install.sh <LICENSE_KEY>
 sudo netsight-ctl install \
   --mode lan \
   --license <LICENSE_KEY> \
-  --bundle /path/netsight-bundle-3.0.0.tar.zst \
+  --bundle /path/netsight-bundle-1.0.0.tar.zst \
   --manifest /path/release-manifest.json
 ```
 
@@ -42,7 +49,7 @@ sudo netsight-ctl update
 ### Update Offline / Air-Gapped
 ```bash
 sudo netsight-ctl update \
-  --bundle /path/netsight-bundle-3.1.0.tar.zst \
+  --bundle /path/netsight-bundle-1.1.0.tar.zst \
   --manifest /path/release-manifest.json
 ```
 

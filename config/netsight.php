@@ -17,7 +17,7 @@ return [
     |--------------------------------------------------------------------------
     | Single source of truth untuk versi aplikasi (dibaca dari file VERSION).
     */
-    'version' => env('APP_VERSION', trim((string) @file_get_contents(base_path('VERSION'))) ?: '3.0.0'),
+    'version' => env('APP_VERSION', trim((string) @file_get_contents(base_path('VERSION'))) ?: '1.0.0'),
     'demo_mode' => filter_var(env('SHOW_DEMO_BUTTON', false), FILTER_VALIDATE_BOOLEAN),
 
     /*

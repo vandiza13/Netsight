@@ -5,7 +5,7 @@ import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 
 const appVersion = process.env.VITE_APP_VERSION
-    || (fs.existsSync('VERSION') ? fs.readFileSync('VERSION', 'utf8').trim() : '3.0.0');
+    || (fs.existsSync('VERSION') ? fs.readFileSync('VERSION', 'utf8').trim() : '1.0.0');
 
 export default defineConfig({
     define: {

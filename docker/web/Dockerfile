@@ -2,10 +2,10 @@
 # NETSIGHT Web Image (Caddy 2 + Immutable Compiled Frontend Assets)
 # =============================================================================
 # Build from repo root after `npm run build`:
-#   docker build -f docker/web/Dockerfile --build-arg APP_VERSION=3.0.0 -t netsight-web:3.0.0 .
+#   docker build -f docker/web/Dockerfile --build-arg APP_VERSION=1.0.0 -t netsight-web:1.0.0 .
 FROM caddy:2-alpine
 
-ARG APP_VERSION=3.0.0
+ARG APP_VERSION=1.0.0
 
 LABEL maintainer="NETSIGHT Team"
 LABEL version="${APP_VERSION}"
