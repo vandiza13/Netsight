@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+use Vandiza\NetsightCore\Http\Controllers\Api\SystemUpdateController;
+use Vandiza\NetsightCore\Http\Middleware\LicenseGuardMiddleware;
+use Vandiza\NetsightCore\Models\StaffNoc;
+
+class SystemUpdateCheckTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Config::set('netsight.license.key', 'test-license-key');
+        Cache::put(LicenseGuardMiddleware::CACHE_KEY, 'valid', 3600);
+        Cache::forget(SystemUpdateController::CACHE_KEY);
+        Config::set('netsight.version', '3.0.0');
+        Config::set('netsight.updates.enabled', true);
+        Config::set('netsight.updates.channel', 'stable');
+        Config::set('netsight.updates.releases_url', 'https://central.test/api/v1/releases');
+    }
+
+    private function createStaff(string $role): StaffNoc
+    {
+        return StaffNoc::create([
+            'name' => "User {$role}",
+            'email' => strtolower($role) . '@example.test',
+            'password_hash' => Hash::make('StrongPass!123'),
+            'role' => $role,
+            'is_active' => true,
+            'must_change_password' => false,
+        ]);
+    }
+
+    public function test_non_admin_cannot_access_system_version_endpoint(): void
+    {
+        Sanctum::actingAs($this->createStaff('TIER_1'));
+        $this->getJson('/api/system/version')->assertStatus(403);
+
+        Sanctum::actingAs($this->createStaff('TIER_2'));
+        $this->getJson('/api/system/version')->assertStatus(403);
+    }
+
+    public function test_admin_sees_available_update_and_sanitizes_changelog_url(): void
+    {
+        Http::fake([
+            'https://central.test/api/v1/releases*' => Http::response([
+                'version' => 'v3.1.0',
+                'min_from_version' => '3.0.0',
+                'requires_vpn_restart' => true,
+                'requires_acs_setup' => false,
+                'breaking_changes' => ['Rename old queue'],
+                'changelog_url' => 'javascript:alert(1)',
+            ], 200),
+        ]);
+
+        Sanctum::actingAs($this->createStaff('ADMIN'));
+        $res = $this->getJson('/api/system/version');
+
+        $res->assertOk()
+            ->assertJson([
+                'current_version' => '3.0.0',
+                'latest_version' => '3.1.0',
+                'update_available' => true,
+                'requires_vpn_restart' => true,
+                'requires_acs_setup' => false,
+                'breaking_changes' => ['Rename old queue'],
+                'changelog_url' => null,
+                'update_command' => 'sudo netsight-ctl update',
+                'check_status' => 'ok',
+            ]);
+    }
+
+    public function test_offline_airgapped_network_returns_graceful_200(): void
+    {
+        Http::fake([
+            'https://central.test/api/v1/releases*' => Http::response('Down', 503),
+        ]);
+
+        Sanctum::actingAs($this->createStaff('ADMIN'));
+        $this->getJson('/api/system/version')
+            ->assertOk()
+            ->assertJson([
+                'current_version' => '3.0.0',
+                'update_available' => false,
+                'check_status' => 'offline',
+            ]);
+    }
+
+    public function test_refresh_query_bypasses_cached_release_info(): void
+    {
+        Cache::put(SystemUpdateController::CACHE_KEY, [
+            'check_status' => 'ok',
+            'latest_version' => '3.0.0',
+            'min_from_version' => '3.0.0',
+            'requires_vpn_restart' => false,
+            'requires_acs_setup' => false,
+            'breaking_changes' => [],
+            'changelog_url' => null,
+            'checked_at' => now()->toIso8601String(),
+        ], 3600);
+
+        Http::fake([
+            'https://central.test/api/v1/releases*' => Http::response([
+                'version' => '3.2.0',
+                'changelog_url' => 'https://docs.vandiza.com/3.2.0',
+            ], 200),
+        ]);
+
+        Sanctum::actingAs($this->createStaff('ADMIN'));
+        $this->getJson('/api/system/version')->assertJson(['update_available' => false]);
+        $this->getJson('/api/system/version?refresh=1')->assertJson([
+            'latest_version' => '3.2.0',
+            'update_available' => true,
+            'changelog_url' => 'https://docs.vandiza.com/3.2.0',
+        ]);
+    }
+
+    public function test_disabled_update_check_makes_no_outbound_http_calls(): void
+    {
+        Config::set('netsight.updates.enabled', false);
+        Http::fake();
+
+        Sanctum::actingAs($this->createStaff('ADMIN'));
+        $this->getJson('/api/system/version')
+            ->assertOk()
+            ->assertJson([
+                'check_status' => 'disabled',
+                'update_available' => false,
+            ]);
+
+        Http::assertNothingSent();
+    }
+}

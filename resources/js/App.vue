@@ -7,6 +7,7 @@
     </router-view>
     <ToastNotification />
     <LicenseError />
+    <UpdateBanner />
   </div>
 </template>
 
@@ -15,6 +16,7 @@ import { onMounted } from 'vue'
 import axios from 'axios'
 import ToastNotification from './components/ToastNotification.vue'
 import LicenseError from './components/LicenseError.vue'
+import UpdateBanner from './components/UpdateBanner.vue'
 
 onMounted(() => {
   // Ping backend to immediately trigger LicenseGuardMiddleware

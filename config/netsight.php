@@ -218,4 +218,18 @@ return [
         'public_key' => env('NETSIGHT_PUBLIC_KEY', ''),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Release Update Check (Read-Only Notification for Self-Hosted Admins)
+    |--------------------------------------------------------------------------
+    | Tidak melakukan auto-exec update; hanya mengecek metadata rilis terbaru
+    | dan fail-graceful pada instalasi air-gapped / LAN tertutup.
+    */
+    'updates' => [
+        'enabled' => filter_var(env('NETSIGHT_UPDATE_CHECK_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'channel' => env('NETSIGHT_UPDATE_CHANNEL', 'stable'),
+        'releases_url' => env('NETSIGHT_RELEASES_URL', ''),
+        'cache_ttl_minutes' => (int) env('NETSIGHT_UPDATE_CACHE_MINUTES', 1440),
+    ],
+
 ];

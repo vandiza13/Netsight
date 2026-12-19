@@ -1,0 +1,173 @@
+import importlib.machinery
+import importlib.util
+import json
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+SCRIPT_PATH = Path(__file__).resolve().parent.parent / "scripts" / "netsight-ctl"
+
+
+def load_netsight_ctl():
+    loader = importlib.machinery.SourceFileLoader("netsight_ctl", str(SCRIPT_PATH))
+    spec = importlib.util.spec_from_loader("netsight_ctl", loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+ctl = load_netsight_ctl()
+
+
+class NetsightCtlUnitTests(unittest.TestCase):
+    def test_semver_parsing_and_comparison(self):
+        self.assertEqual(ctl.parse_semver("3.0.0"), (3, 0, 0))
+        self.assertEqual(ctl.parse_semver("v3.12.4-rc1"), (3, 12, 4))
+        self.assertEqual(ctl.compare_semver("3.0.0", "3.1.0"), -1)
+        self.assertEqual(ctl.compare_semver("3.2.0", "3.2.0"), 0)
+        self.assertEqual(ctl.compare_semver("4.0.0", "3.9.9"), 1)
+        with self.assertRaises(ValueError):
+            ctl.parse_semver("not-a-version")
+
+    def test_version_compatibility_gate(self):
+        ok, msg = ctl.check_version_compatibility("3.0.0", "3.1.0", "3.0.0")
+        self.assertTrue(ok, msg)
+
+        ok, msg = ctl.check_version_compatibility("2.9.0", "3.5.0", "3.0.0")
+        self.assertFalse(ok)
+        self.assertIn("min_from_version", msg)
+
+        ok, msg = ctl.check_version_compatibility("3.2.0", "3.1.0", "3.0.0")
+        self.assertFalse(ok)
+        self.assertIn("rollback", msg)
+
+    def test_merge_env_defaults_preserves_existing_values(self):
+        existing = (
+            "# Client custom config\n"
+            "APP_URL=https://isp.example.id\n"
+            "LICENSE_KEY=NS-CLIENT-123\n"
+            "GENIEACS_CWMP_PORT=9191\n"
+        )
+        defaults = (
+            "APP_URL=http://localhost\n"
+            "LICENSE_KEY=\n"
+            "GENIEACS_CWMP_PORT=9090\n"
+            "NETSIGHT_UPDATE_CHANNEL=stable\n"
+            "VPN_ENABLED=false\n"
+        )
+        merged, added = ctl.merge_env_defaults(existing, defaults)
+        self.assertEqual(added, ["NETSIGHT_UPDATE_CHANNEL", "VPN_ENABLED"])
+        parsed = ctl.parse_env_text(merged)
+        self.assertEqual(parsed["APP_URL"], "https://isp.example.id")
+        self.assertEqual(parsed["LICENSE_KEY"], "NS-CLIENT-123")
+        self.assertEqual(parsed["GENIEACS_CWMP_PORT"], "9191")
+        self.assertEqual(parsed["NETSIGHT_UPDATE_CHANNEL"], "stable")
+        self.assertEqual(parsed["VPN_ENABLED"], "false")
+
+    def test_set_env_value_is_idempotent_and_rejects_newlines(self):
+        text = "LICENSE_KEY=OLD\nAPP_ENV=production\n"
+        updated = ctl.set_env_value(text, "LICENSE_KEY", "NEW-KEY")
+        self.assertEqual(updated.count("LICENSE_KEY="), 1)
+        self.assertIn("LICENSE_KEY=NEW-KEY", updated)
+        updated2 = ctl.set_env_value(updated, "NEW_VAR", "42")
+        self.assertIn("NEW_VAR=42", updated2)
+        with self.assertRaises(ValueError):
+            ctl.set_env_value(text, "LICENSE_KEY", "EVIL\nAPP_DEBUG=true")
+
+    def test_manifest_schema_validation(self):
+        valid = {
+            "version": "3.1.0",
+            "vpn_version": "1.0.0",
+            "channel": "stable",
+            "min_from_version": "3.0.0",
+            "images": {
+                "app": "reg/app:3.1.0",
+                "web": "reg/web:3.1.0",
+                "vpn": "reg/vpn:1.0.0",
+            },
+        }
+        self.assertEqual(ctl.validate_manifest_schema(valid), [])
+        broken = {"version": "invalid", "images": {"app": "reg/app:1"}}
+        errors = ctl.validate_manifest_schema(broken)
+        self.assertGreaterEqual(len(errors), 3)
+
+    def test_sha256_and_sha256sums_parser(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            data_file = tdir / "netsight-bundle-3.0.0.tar.zst"
+            data_file.write_bytes(b"hello-netsight")
+            digest = ctl.sha256_file(data_file)
+            sums = tdir / "SHA256SUMS"
+            sums.write_text(f"{digest}  *netsight-bundle-3.0.0.tar.zst\n", encoding="utf-8")
+            parsed = ctl.parse_sha256sums(sums)
+            self.assertEqual(parsed["netsight-bundle-3.0.0.tar.zst"], digest)
+
+    def test_format_env_images(self):
+        rendered = ctl.format_env_images("reg/app:3.1.0", "reg/web:3.1.0", "reg/vpn:1.0.0", "v3.1.0", "v1.0.0")
+        parsed = ctl.parse_env_text(rendered)
+        self.assertEqual(parsed["APP_VERSION"], "3.1.0")
+        self.assertEqual(parsed["VPN_VERSION"], "1.0.0")
+        self.assertEqual(parsed["APP_IMAGE"], "reg/app:3.1.0")
+        self.assertEqual(parsed["WEB_IMAGE"], "reg/web:3.1.0")
+        self.assertEqual(parsed["VPN_IMAGE"], "reg/vpn:1.0.0")
+
+    def test_prune_old_backups_keeps_newest_n(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bdir = Path(tmp)
+            created = []
+            for idx in range(5):
+                f = bdir / f"netsight-backup-2026120{idx}-000000.tar.gz"
+                f.write_bytes(b"x")
+                f.with_name(f.name + ".sha256").write_text("abc", encoding="utf-8")
+                os.utime(f, (time.time() - (50 - idx * 10), time.time() - (50 - idx * 10)))
+                created.append(f)
+            removed = ctl.prune_old_backups(bdir, keep=2)
+            self.assertEqual(len(removed), 3)
+            remaining = sorted(p.name for p in bdir.glob("netsight-backup-*.tar.gz"))
+            self.assertEqual(remaining, [created[3].name, created[4].name])
+
+    def test_build_compose_base_cmd_includes_override_and_vpn_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            idir = Path(tmp)
+            (idir / "compose.base.yml").write_text("services: {}\n", encoding="utf-8")
+            (idir / "compose.override.yml").write_text("services: {}\n", encoding="utf-8")
+            (idir / ".env").write_text("APP_ENV=production\n", encoding="utf-8")
+            (idir / ".env.images").write_text("APP_VERSION=3.0.0\n", encoding="utf-8")
+            cmd = ctl.build_compose_base_cmd(idir, vpn_enabled=True)
+            self.assertIn("compose.override.yml", " ".join(cmd))
+            self.assertIn("--env-file", cmd)
+            self.assertIn("--profile", cmd)
+            self.assertIn("vpn", cmd)
+
+    def test_update_dry_run_exits_zero_without_modifying_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            idir = Path(tmp)
+            (idir / ".env").write_text("APP_ENV=production\nLICENSE_KEY=NS-1\n", encoding="utf-8")
+            (idir / ".current_version").write_text("3.0.0\n", encoding="utf-8")
+            (idir / "env.defaults").write_text("LICENSE_KEY=\nNEW_KEY=default\n", encoding="utf-8")
+            manifest = {
+                "version": "3.1.0",
+                "vpn_version": "1.0.0",
+                "channel": "stable",
+                "min_from_version": "3.0.0",
+                "requires_vpn_restart": False,
+                "requires_acs_setup": True,
+                "images": {
+                    "app": "reg/app:3.1.0",
+                    "web": "reg/web:3.1.0",
+                    "vpn": "reg/vpn:1.0.0",
+                },
+            }
+            manifest_path = idir / "manifest.json"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            rc = ctl.main(["--dir", str(idir), "update", "--manifest", str(manifest_path), "--dry-run"])
+            self.assertEqual(rc, 0)
+            self.assertEqual((idir / ".current_version").read_text(encoding="utf-8").strip(), "3.0.0")
+            self.assertNotIn("NEW_KEY", (idir / ".env").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

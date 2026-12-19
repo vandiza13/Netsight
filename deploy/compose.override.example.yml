@@ -1,0 +1,13 @@
+# Copy this file to `compose.override.yml` in /opt/netsight for local customizations
+# (e.g. custom memory limits, extra logging driver, external reverse proxy network).
+# `netsight-ctl update` NEVER overwrites `compose.override.yml`.
+
+# services:
+#   app:
+#     deploy:
+#       resources:
+#         limits:
+#           memory: 1024M
+#   web:
+#     ports:
+#       - "127.0.0.1:8080:80"

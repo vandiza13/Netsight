@@ -1,167 +1,87 @@
 #!/bin/bash
-set -e
+set -euo pipefail
+
+# ==============================================================================
+# NETSIGHT Thin Bootstrapper Installer (Self-Hosted VPS / On-Premise LAN)
+# ==============================================================================
+# Memasang CLI `netsight-ctl` & template Compose immutable tanpa build lokal.
+# Mendukung instalasi Online (unduh dari mirror) maupun Offline (dari folder lokal).
+#
+# Usage:
+#   Online : sudo bash install.sh --license <LICENSE_KEY>
+#   Offline: sudo bash install.sh --license <LICENSE_KEY> --bundle netsight-bundle-X.Y.Z.tar.zst --manifest release-manifest.json
+#   Legacy : sudo bash install.sh <LICENSE_KEY>
 
 echo "================================================="
-echo "       NETSIGHT ON-PREMISE INSTALLATION          "
+echo "       NETSIGHT SELF-HOSTED / ON-PREMISE         "
 echo "================================================="
 
-# Pastikan script dijalankan sebagai root
 if [ "$EUID" -ne 0 ]; then
   echo "Harap jalankan script ini sebagai root (Gunakan sudo)."
   exit 1
 fi
 
-# Pastikan Docker dan Docker Compose sudah terinstal
+# Pastikan Docker tersedia
 if ! command -v docker &> /dev/null; then
-    echo "[!] Docker belum terinstal. Sedang menginstal Docker..."
-    curl -fsSL https://get.docker.com -o get-docker.sh
-    sh get-docker.sh
-    rm get-docker.sh
+  echo "[!] Docker belum terinstal. Sedang menginstal Docker..."
+  curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
+  sh /tmp/get-docker.sh
+  rm -f /tmp/get-docker.sh
 fi
 
-# Minta License Key jika tidak dipasangkan di argumen
-LICENSE_KEY=$1
-if [ -z "$LICENSE_KEY" ]; then
-    read -p "Masukkan Kunci Lisensi (License Key) Netsight Anda: " LICENSE_KEY
-fi
-
-if [ -z "$LICENSE_KEY" ]; then
-    echo "Instalasi dibatalkan: Kunci Lisensi wajib diisi."
+# Pastikan python3 tersedia (dibutuhkan oleh netsight-ctl)
+if ! command -v python3 &> /dev/null; then
+  echo "[!] Python 3 belum terinstal. Sedang menginstal python3..."
+  if command -v apt-get &> /dev/null; then
+    apt-get update -qq && apt-get install -y -qq python3
+  elif command -v dnf &> /dev/null; then
+    dnf install -y python3
+  else
+    echo "Harap instal python3 secara manual terlebih dahulu."
     exit 1
+  fi
 fi
 
-INSTALL_DIR="/opt/netsight"
-echo "[1/4] Membuat direktori instalasi di $INSTALL_DIR..."
-mkdir -p "$INSTALL_DIR"
-cd "$INSTALL_DIR"
+INSTALL_DIR="${NETSIGHT_INSTALL_DIR:-/opt/netsight}"
+DIST_URL="${NETSIGHT_DIST_URL:-https://install-netsight.vandiza.com}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Download Source Code / Installer (Di-host di VPS A)
-# Di dalam tar.gz ini sudah berisi kode netsight-core yang di-obfuscate
-DOWNLOAD_URL="https://install-netsight.vandiza.com/netsight-onpremise-latest.tar.gz"
-echo "[2/4] Mengunduh paket Netsight terbaru..."
-curl -sSL -o netsight.tar.gz "$DOWNLOAD_URL"
+mkdir -p "$INSTALL_DIR/scripts" "$INSTALL_DIR/docker"
 
-echo "[3/4] Mengekstrak file..."
-tar -xzf netsight.tar.gz
-rm netsight.tar.gz
-
-echo "[4/4] Mengonfigurasi Environment dan Lisensi..."
-if [ ! -f .env ]; then
-    cp .env.example .env
-fi
-
-set_env_var() {
-    local key="$1"
-    local val="$2"
-    if grep -q "^${key}=" .env; then
-        sed -i "s|^${key}=.*|${key}=${val}|" .env
-    else
-        echo "${key}=${val}" >> .env
-    fi
+copy_or_fetch() {
+  local local_repo="$1"
+  local local_flat="$2"
+  local remote_path="$3"
+  local dest="$4"
+  if [ -f "$local_repo" ]; then
+    cp "$local_repo" "$dest"
+  elif [ -f "$local_flat" ]; then
+    cp "$local_flat" "$dest"
+  else
+    echo "Mengunduh ${remote_path}..."
+    curl -fsSL "${DIST_URL}/${remote_path}" -o "$dest"
+  fi
 }
 
-get_env_var() {
-    local key="$1"
-    grep -m1 "^${key}=" .env 2>/dev/null | cut -d'=' -f2- || true
-}
+echo "[1/3] Menyiapkan netsight-ctl & template Compose..."
+copy_or_fetch "${SCRIPT_DIR}/deploy/scripts/netsight-ctl" "${SCRIPT_DIR}/netsight-ctl" "netsight-ctl" "${INSTALL_DIR}/scripts/netsight-ctl"
+copy_or_fetch "${SCRIPT_DIR}/deploy/compose.base.yml" "${SCRIPT_DIR}/compose.base.yml" "compose.base.yml" "${INSTALL_DIR}/compose.base.yml"
+copy_or_fetch "${SCRIPT_DIR}/deploy/env.defaults" "${SCRIPT_DIR}/env.defaults" "env.defaults" "${INSTALL_DIR}/env.defaults"
 
-# Memasukkan lisensi ke dalam file .env secara idempotent (tidak duplikat saat rerun)
-set_env_var "LICENSE_KEY" "${LICENSE_KEY}"
-
-# Pastikan secret GenieACS & VPN tidak pernah memakai nilai default statis
-if [ -z "$(get_env_var GENIEACS_NBI_SECRET)" ] || [ "$(get_env_var GENIEACS_NBI_SECRET)" = "netsight_genieacs_secret_key" ]; then
-    set_env_var "GENIEACS_NBI_SECRET" "$(openssl rand -hex 24)"
-fi
-if [ -z "$(get_env_var GENIEACS_UI_JWT_SECRET)" ] || [ "$(get_env_var GENIEACS_UI_JWT_SECRET)" = "netsight_genieacs_secret_key" ]; then
-    set_env_var "GENIEACS_UI_JWT_SECRET" "$(openssl rand -hex 24)"
-fi
-if [ -z "$(get_env_var VPN_API_TOKEN)" ]; then
-    set_env_var "VPN_API_TOKEN" "$(openssl rand -hex 32)"
+if [ -f "${SCRIPT_DIR}/docker/mongo-init.js" ]; then
+  cp "${SCRIPT_DIR}/docker/mongo-init.js" "${INSTALL_DIR}/docker/mongo-init.js"
 fi
 
-# Gunakan permission ketat (aplikasi tidak lagi menulis .env; lisensi web disimpan di storage/app/license.key)
-chown 0:82 .env 2>/dev/null || true
-chmod 640 .env
+sed -i 's/\r$//' "${INSTALL_DIR}/scripts/netsight-ctl"
+chmod +x "${INSTALL_DIR}/scripts/netsight-ctl"
+ln -sf "${INSTALL_DIR}/scripts/netsight-ctl" /usr/local/bin/netsight-ctl
 
-# ====== TAMBAHAN WAJIB UNTUK SECRETS ======
-echo "[4.5/5] Menyiapkan Kunci Keamanan (Secrets)..."
-mkdir -p docker/secrets
-cd docker/secrets
-# Gunakan openssl untuk menggenerate password secara acak agar aman
-if [ ! -f db_password ]; then
-    openssl rand -base64 16 > db_password
-fi
-if [ ! -f redis_password ]; then
-    openssl rand -base64 16 > redis_password
-fi
-if [ ! -f app_key ]; then
-    echo "base64:$(openssl rand -base64 32)" > app_key
-fi
-if [ ! -f vpn_api_token ]; then
-    openssl rand -hex 32 > vpn_api_token
-fi
-chmod 600 db_password redis_password app_key vpn_api_token 2>/dev/null || true
-cd ../..
-# ==========================================
-
-echo ""
-echo "Pilih Mode Deployment Netsight:"
-echo "  1) On-Premise (LAN Langsung, tanpa Built-in VPN) [Default]"
-echo "  2) Self-Hosted VPS / Multi-POP (Aktifkan Built-in WireGuard ROS v7 + OpenVPN ROS v6)"
-read -p "Pilihan Anda [1/2] (default: 1): " DEPLOY_MODE
-DEPLOY_MODE="${DEPLOY_MODE:-1}"
-
-COMPOSE_PROFILE_ARGS=""
-if [ "$DEPLOY_MODE" = "2" ]; then
-    DETECTED_IP="$(curl -fsS --max-time 5 ifconfig.me 2>/dev/null || true)"
-    echo ""
-    echo "[VPN] Konfigurasi Built-in Dual-Engine VPN Server..."
-    read -p "IP Publik VPS / Domain DNS-only untuk VPN [${DETECTED_IP}]: " INPUT_VPN_HOST
-    VPN_PUBLIC_HOST="${INPUT_VPN_HOST:-$DETECTED_IP}"
-
-    read -p "Subnet WireGuard untuk MikroTik ROS v7+ [10.10.70.0/24]: " INPUT_WG_SUBNET
-    VPN_WG_SUBNET="${INPUT_WG_SUBNET:-10.10.70.0/24}"
-
-    read -p "Subnet OpenVPN TCP untuk MikroTik ROS v6 [10.10.60.0/24]: " INPUT_OVPN_SUBNET
-    VPN_OVPN_SUBNET="${INPUT_OVPN_SUBNET:-10.10.60.0/24}"
-
-    set_env_var "VPN_ENABLED" "true"
-    set_env_var "VPN_PUBLIC_HOST" "${VPN_PUBLIC_HOST}"
-    set_env_var "VPN_WG_SUBNET" "${VPN_WG_SUBNET}"
-    set_env_var "VPN_OVPN_SUBNET" "${VPN_OVPN_SUBNET}"
-    COMPOSE_PROFILE_ARGS="--profile vpn"
+echo "[2/3] Menjalankan netsight-ctl install..."
+# Kompatibilitas mundur: jika argumen pertama bukan flag (--...), anggap itu LICENSE_KEY
+if [ $# -ge 1 ] && [[ "$1" != -* ]]; then
+  LICENSE_ARG="$1"
+  shift
+  exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install --license "$LICENSE_ARG" "$@"
 else
-    set_env_var "VPN_ENABLED" "false"
+  exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "$@"
 fi
-
-echo "[5/5] Memulai Layanan Netsight dengan Docker Compose..."
-# Menggunakan docker-compose khusus onpremise
-docker compose -f docker-compose.onpremise.yml ${COMPOSE_PROFILE_ARGS} up -d --build
-
-echo "Menunggu database siap (10 detik)..."
-sleep 10
-
-echo "Menyiapkan Database dan Akun Admin Default..."
-docker compose -f docker-compose.onpremise.yml exec -T app php artisan migrate --force
-docker compose -f docker-compose.onpremise.yml exec -T app php artisan db:seed --class=TenantInitialSeeder --force
-
-if [ "$DEPLOY_MODE" = "2" ]; then
-    docker compose -f docker-compose.onpremise.yml exec -T app php artisan netsight:vpn-sync || true
-fi
-
-echo "================================================="
-echo " NETSIGHT BERHASIL DIINSTAL!                     "
-echo " Akses aplikasi Anda melalui browser:            "
-echo " http://$(curl -fsS --max-time 5 ifconfig.me 2>/dev/null || echo '<IP_SERVER_ANDA>')                   "
-echo " Gunakan Akun Default:                           "
-echo " Email: admin@netsight.xyz                       "
-echo " Password: admin                                 "
-if [ "$DEPLOY_MODE" = "2" ]; then
-echo "-------------------------------------------------"
-echo " BUILT-IN VPN AKTIF (WireGuard + OpenVPN TCP)    "
-echo " Pastikan port firewall VPS berikut terbuka:     "
-echo "   - UDP 51820 (WireGuard - RouterOS v7+)        "
-echo "   - TCP 1194  (OpenVPN   - RouterOS v6.43+)     "
-echo " Kelola tunnel & copy script di menu: VPN Tunnels"
-fi
-echo "================================================="
