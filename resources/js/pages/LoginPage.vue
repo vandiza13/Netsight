@@ -76,6 +76,8 @@
                 id="email"
                 v-model="email"
                 type="email"
+                inputmode="email"
+                enterkeyhint="next"
                 placeholder="operator@netsight.io"
                 autocomplete="email"
                 required
@@ -97,6 +99,7 @@
                 id="password"
                 v-model="password"
                 :type="showPassword ? 'text' : 'password'"
+                enterkeyhint="done"
                 placeholder="••••••••••"
                 autocomplete="current-password"
                 required
@@ -215,6 +218,7 @@ const networkCanvas = ref<HTMLCanvasElement | null>(null)
 let animationFrameId = 0
 let resizeHandler: () => void
 let mouseMoveHandler: (e: MouseEvent) => void
+let visibilityHandler: () => void
 
 onMounted(() => {
   initNetworkAnimation()
@@ -224,6 +228,7 @@ onBeforeUnmount(() => {
   if (animationFrameId) cancelAnimationFrame(animationFrameId)
   if (resizeHandler) window.removeEventListener('resize', resizeHandler)
   if (mouseMoveHandler) window.removeEventListener('mousemove', mouseMoveHandler)
+  if (visibilityHandler) document.removeEventListener('visibilitychange', visibilityHandler)
 })
 
 function initNetworkAnimation() {
@@ -232,26 +237,30 @@ function initNetworkAnimation() {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  let isCompactScreen = window.innerWidth <= 768
+
   let width = canvas.width = window.innerWidth
   let height = canvas.height = window.innerHeight
 
   resizeHandler = () => {
     width = canvas.width = window.innerWidth
     height = canvas.height = window.innerHeight
+    isCompactScreen = width <= 768
   }
   window.addEventListener('resize', resizeHandler)
 
   const points: {x: number, y: number, z: number, vx: number, vy: number, vz: number}[] = []
-  const numPoints = 280
+  const maxPoints = isCompactScreen ? 95 : 280
   
-  for (let i = 0; i < numPoints; i++) {
+  for (let i = 0; i < maxPoints; i++) {
     points.push({
       x: (Math.random() - 0.5) * 2500,
       y: (Math.random() - 0.5) * 2500,
       z: (Math.random() - 0.5) * 2500,
-      vx: (Math.random() - 0.5) * 1.5,
-      vy: (Math.random() - 0.5) * 1.5,
-      vz: (Math.random() - 0.5) * 1.5,
+      vx: (Math.random() - 0.5) * (isCompactScreen ? 1.0 : 1.5),
+      vy: (Math.random() - 0.5) * (isCompactScreen ? 1.0 : 1.5),
+      vz: (Math.random() - 0.5) * (isCompactScreen ? 1.0 : 1.5),
     })
   }
 
@@ -260,22 +269,37 @@ function initNetworkAnimation() {
   let targetAngleX = 0
   let targetAngleY = 0
 
-  mouseMoveHandler = (e: MouseEvent) => {
-    targetAngleY = (e.clientX - window.innerWidth / 2) * 0.0005
-    targetAngleX = (e.clientY - window.innerHeight / 2) * 0.0005
+  if (!isCompactScreen) {
+    mouseMoveHandler = (e: MouseEvent) => {
+      targetAngleY = (e.clientX - window.innerWidth / 2) * 0.0005
+      targetAngleX = (e.clientY - window.innerHeight / 2) * 0.0005
+    }
+    window.addEventListener('mousemove', mouseMoveHandler)
   }
-  window.addEventListener('mousemove', mouseMoveHandler)
 
-  function animate() {
-    ctx!.fillStyle = 'rgba(11, 15, 25, 0.4)'
+  let isPaused = false
+  visibilityHandler = () => {
+    isPaused = document.hidden
+    if (!isPaused && !prefersReducedMotion && !animationFrameId) {
+      animationFrameId = requestAnimationFrame(animate)
+    }
+  }
+  document.addEventListener('visibilitychange', visibilityHandler)
+
+  function renderFrame() {
+    ctx!.fillStyle = prefersReducedMotion ? '#0b0f19' : 'rgba(11, 15, 25, 0.4)'
     ctx!.fillRect(0, 0, width, height)
     
     const focalLength = 1200
     const centerX = width / 2
     const centerY = height / 2
+    const numPoints = points.length
+    const connectDist = isCompactScreen ? 165 : 220
 
-    angleX += (targetAngleX - angleX) * 0.05 + 0.0003
-    angleY += (targetAngleY - angleY) * 0.05 + 0.0006
+    if (!prefersReducedMotion) {
+      angleX += (targetAngleX - angleX) * 0.05 + 0.0003
+      angleY += (targetAngleY - angleY) * 0.05 + 0.0006
+    }
 
     const cosX = Math.cos(angleX)
     const sinX = Math.sin(angleX)
@@ -287,14 +311,16 @@ function initNetworkAnimation() {
     for (let i = 0; i < numPoints; i++) {
       let p = points[i]
       
-      p.x += p.vx
-      p.y += p.vy
-      p.z += p.vz
-      
-      const bounds = 1250
-      if (p.x > bounds || p.x < -bounds) p.vx *= -1
-      if (p.y > bounds || p.y < -bounds) p.vy *= -1
-      if (p.z > bounds || p.z < -bounds) p.vz *= -1
+      if (!prefersReducedMotion) {
+        p.x += p.vx
+        p.y += p.vy
+        p.z += p.vz
+        
+        const bounds = 1250
+        if (p.x > bounds || p.x < -bounds) p.vx *= -1
+        if (p.y > bounds || p.y < -bounds) p.vy *= -1
+        if (p.z > bounds || p.z < -bounds) p.vz *= -1
+      }
 
       let x1 = p.x * cosY - p.z * sinY
       let z1 = p.z * cosY + p.x * sinY
@@ -309,7 +335,7 @@ function initNetworkAnimation() {
       projectedPoints.push({ x: px, y: py, scale: scale, z: z2 })
     }
 
-    ctx!.lineWidth = 1.2
+    ctx!.lineWidth = isCompactScreen ? 1 : 1.2
     for (let i = 0; i < numPoints; i++) {
       let p1 = projectedPoints[i]
       if (p1.z < -focalLength) continue
@@ -320,10 +346,11 @@ function initNetworkAnimation() {
 
         let dx = p1.x - p2.x
         let dy = p1.y - p2.y
+        if (Math.abs(dx) > connectDist || Math.abs(dy) > connectDist) continue
         let dist = Math.sqrt(dx * dx + dy * dy)
         
-        if (dist < 220) {
-          let opacity = (1 - dist / 220) * Math.min(p1.scale, p2.scale) * 0.6
+        if (dist < connectDist) {
+          let opacity = (1 - dist / connectDist) * Math.min(p1.scale, p2.scale) * 0.6
           ctx!.strokeStyle = `rgba(14, 165, 233, ${opacity})`
           ctx!.beginPath()
           ctx!.moveTo(p1.x, p1.y)
@@ -336,11 +363,11 @@ function initNetworkAnimation() {
     for (let i = 0; i < numPoints; i++) {
       let p = projectedPoints[i]
       if (p.z > -focalLength) {
-        let size = Math.max(0.5, 3.5 * p.scale)
+        let size = Math.max(0.5, (isCompactScreen ? 2.8 : 3.5) * p.scale)
         let opacity = Math.min(1, p.scale * 1.2)
         ctx!.fillStyle = `rgba(56, 189, 248, ${opacity})`
         
-        if (p.scale > 0.9) {
+        if (!isCompactScreen && p.scale > 0.9) {
           ctx!.shadowBlur = 12
           ctx!.shadowColor = 'rgba(56, 189, 248, 0.8)'
         } else {
@@ -353,8 +380,17 @@ function initNetworkAnimation() {
         ctx!.shadowBlur = 0
       }
     }
+  }
 
-    animationFrameId = requestAnimationFrame(animate)
+  function animate() {
+    if (isPaused) {
+      animationFrameId = 0
+      return
+    }
+    renderFrame()
+    if (!prefersReducedMotion) {
+      animationFrameId = requestAnimationFrame(animate)
+    }
   }
 
   animate()
@@ -487,13 +523,15 @@ function triggerShake() {
 /* ── Page Layout ───────────────────────────────────────────────── */
 .login-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   position: relative;
-  overflow: hidden;
-  padding: 24px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: calc(20px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
 }
 
 /* ── Animated 3D Network Background ────────────────────────────── */
@@ -708,8 +746,13 @@ function triggerShake() {
 .input-toggle {
   display: flex;
   align-items: center;
+  justify-content: center;
   color: var(--text-muted);
+  min-width: 40px;
+  min-height: 40px;
+  margin-right: -6px;
   padding: 4px;
+  border-radius: var(--radius-sm);
   transition: color var(--transition-fast);
 }
 .input-toggle:hover {
@@ -1005,21 +1048,48 @@ function triggerShake() {
 /* ── Responsive ────────────────────────────────────────────────── */
 @media (max-width: 480px) {
   .login-card {
-    padding: 28px 24px;
+    padding: 26px 20px;
+    background: rgba(15, 17, 21, 0.92);
   }
 
-  .login-logo {
-    font-size: 1.8rem;
+  .login-header {
+    margin-bottom: 22px;
   }
 
-  .totp-digit {
-    width: 42px;
-    height: 48px;
-    font-size: 1.2rem;
+  .login-logo__svg {
+    max-width: 240px;
+  }
+
+  .input-wrapper {
+    height: 50px;
+  }
+
+  .input-wrapper input {
+    font-size: 1rem;
+  }
+
+  .login-btn,
+  .demo-btn {
+    min-height: 48px;
   }
 
   .totp-inputs {
     gap: 6px;
+    width: 100%;
+  }
+
+  .totp-digit {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    max-width: 46px;
+    height: 50px;
+    font-size: 1.25rem;
+  }
+
+  .login-footer {
+    margin-top: 20px;
+    text-align: center;
   }
 }
 </style>

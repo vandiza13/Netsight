@@ -65,6 +65,10 @@ function toggle() {
   const newTheme = isDark.value ? 'dark' : 'light'
   document.documentElement.setAttribute('data-theme', newTheme)
   localStorage.setItem('netsight-theme', newTheme)
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) {
+    meta.setAttribute('content', newTheme === 'light' ? '#ffffff' : '#0f1115')
+  }
 }
 </script>
 
@@ -81,9 +85,23 @@ function toggle() {
   cursor: pointer;
 }
 
-.theme-toggle:hover {
-  color: var(--text-1);
+@media (hover: hover) {
+  .theme-toggle:hover {
+    color: var(--text-1);
+    background: var(--surface-2);
+  }
+}
+
+.theme-toggle:active {
+  transform: scale(0.94);
   background: var(--surface-2);
+}
+
+@media (max-width: 768px) {
+  .theme-toggle {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .theme-toggle:focus-visible {

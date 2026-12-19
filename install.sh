@@ -67,10 +67,7 @@ echo "[1/3] Menyiapkan netsight-ctl & template Compose..."
 copy_or_fetch "${SCRIPT_DIR}/deploy/scripts/netsight-ctl" "${SCRIPT_DIR}/netsight-ctl" "netsight-ctl" "${INSTALL_DIR}/scripts/netsight-ctl"
 copy_or_fetch "${SCRIPT_DIR}/deploy/compose.base.yml" "${SCRIPT_DIR}/compose.base.yml" "compose.base.yml" "${INSTALL_DIR}/compose.base.yml"
 copy_or_fetch "${SCRIPT_DIR}/deploy/env.defaults" "${SCRIPT_DIR}/env.defaults" "env.defaults" "${INSTALL_DIR}/env.defaults"
-
-if [ -f "${SCRIPT_DIR}/docker/mongo-init.js" ]; then
-  cp "${SCRIPT_DIR}/docker/mongo-init.js" "${INSTALL_DIR}/docker/mongo-init.js"
-fi
+copy_or_fetch "${SCRIPT_DIR}/docker/mongo-init.js" "${SCRIPT_DIR}/mongo-init.js" "mongo-init.js" "${INSTALL_DIR}/docker/mongo-init.js"
 
 sed -i 's/\r$//' "${INSTALL_DIR}/scripts/netsight-ctl"
 chmod +x "${INSTALL_DIR}/scripts/netsight-ctl"

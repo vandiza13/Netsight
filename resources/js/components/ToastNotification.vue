@@ -140,4 +140,33 @@ function iconFor(type: string): string {
 .toast-move {
   transition: transform 300ms var(--ease);
 }
+
+@media (max-width: 640px) {
+  .toast-container {
+    top: auto;
+    bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 12px);
+    left: 12px;
+    right: 12px;
+  }
+
+  .toast {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+    padding: 12px 14px;
+  }
+
+  .toast__close {
+    width: 36px;
+    height: 36px;
+    justify-content: center;
+    margin: -6px -6px -6px 0;
+  }
+
+  .toast-enter-from,
+  .toast-leave-to {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
 </style>

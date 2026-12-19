@@ -8,8 +8,11 @@
         </svg>
       </button>
       <h1 class="topbar__title">
-        <span class="topbar__brand">NET</span><span class="topbar__brand topbar__brand--accent">SIGHT</span>
-        <span class="topbar__version">v{{ appVersion }}</span>
+        <span class="topbar__desktop-brand">
+          <span class="topbar__brand">NET</span><span class="topbar__brand topbar__brand--accent">SIGHT</span>
+          <span class="topbar__version">v{{ appVersion }}</span>
+        </span>
+        <span class="topbar__mobile-title">{{ currentPageTitle }}</span>
       </h1>
     </div>
 
@@ -80,7 +83,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 import ThemeToggle from './ThemeToggle.vue'
 
@@ -90,7 +93,23 @@ defineEmits<{
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 const appVersion = import.meta.env.VITE_APP_VERSION || '1.9.0'
+
+const pageTitleMap: Record<string, string> = {
+  '/dashboard': 'Dashboard',
+  '/mapping': 'Network Topology',
+  '/routers': 'Edge Routers',
+  '/vpn': 'VPN Tunnels',
+  '/olts': 'OLT & FTTH',
+  '/acs': 'ACS Devices',
+  '/inspect': 'Traffic Inspector',
+  '/staff': 'Staff & Roles',
+  '/audit': 'Audit & Security',
+  '/profile': 'My Profile',
+}
+
+const currentPageTitle = computed(() => pageTitleMap[route.path] || 'Netsight')
 
 const dropdownOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)
@@ -169,6 +188,24 @@ function handleLogout() {
   display: flex;
   align-items: baseline;
   gap: 1px;
+  min-width: 0;
+}
+
+.topbar__desktop-brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+}
+
+.topbar__mobile-title {
+  display: none;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topbar__brand {
@@ -353,11 +390,74 @@ function handleLogout() {
   transform: translateY(-6px);
 }
 
-/* Responsive: hide text on small screens */
+/* Responsive: Android & compact mobile bar */
+@media (max-width: 768px) {
+  .topbar {
+    padding: var(--safe-top) 12px 0;
+    height: calc(var(--topbar-height) + var(--safe-top));
+  }
+
+  .topbar__left {
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .topbar__menu-btn {
+    width: 44px;
+    height: 44px;
+    margin-left: -4px;
+  }
+
+  .topbar__desktop-brand {
+    display: none;
+  }
+
+  .topbar__mobile-title {
+    display: block;
+  }
+
+  .topbar__right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .topbar__divider {
+    display: none;
+  }
+
+  .topbar__user {
+    padding: 4px;
+    min-height: 44px;
+  }
+
+  .topbar__avatar {
+    width: 34px;
+    height: 34px;
+  }
+
+  .topbar__dropdown-menu {
+    right: 0;
+    width: 200px;
+    padding: 8px;
+  }
+
+  .dropdown-item {
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 0.875rem;
+  }
+}
+
 @media (max-width: 640px) {
   .topbar__status-text,
-  .topbar__user-info {
+  .topbar__user-info,
+  .topbar__dropdown-icon {
     display: none;
+  }
+
+  .topbar__status {
+    padding: 0 4px;
   }
 }
 </style>

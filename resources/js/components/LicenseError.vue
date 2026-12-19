@@ -113,10 +113,13 @@ const submitLicense = async () => {
 <style scoped>
 .license-modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
+  inset: 0;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: rgba(15, 23, 42, 0.85);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -320,5 +323,44 @@ const submitLicense = async () => {
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+
+@media (max-width: 640px) {
+  .license-modal-content {
+    padding: 28px 20px;
+    border-radius: 14px;
+  }
+
+  .brand-logo {
+    height: 44px;
+    margin-bottom: 18px;
+  }
+
+  .title {
+    font-size: 20px;
+  }
+
+  .message {
+    font-size: 14px;
+    margin-bottom: 22px;
+  }
+
+  .btn-activate {
+    min-height: 48px;
+  }
+
+  .contact-links {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .contact-links .divider {
+    display: none;
+  }
+
+  .contact-links a {
+    min-height: 40px;
+    padding: 4px 12px;
+  }
 }
 </style>

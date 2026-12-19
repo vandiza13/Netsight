@@ -9,6 +9,14 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.9.1] - 2026-12-19
+
+### Patch Paket Rilis On-Premise & Integrasi Publish Manifest
+- **[FIXED]** Menyertakan `docker/mongo-init.js` ke dalam aset GitHub Release / operator toolkit dan memperbarui `install.sh` + `netsight-ctl install` agar memvalidasi keberadaan file tersebut sebelum `docker compose up -d` (mencegah Docker membuat direktori kosong `mongo-init.js` saat fresh install offline).
+- **[FIXED]** Memastikan `rm -rf /mnt/public.new /mnt/public.old` di jalur fallback legacy `deploy.yml` berjalan di dalam container `--user root` (menghindari error `Permission denied` UID 82).
+- **[ADDED]** Step opsional webhook `POST /api/v1/releases/publish` di CI (aktif otomatis bila GitHub Secret `CENTRAL_RELEASES_TOKEN` diisi).
+- **[CHANGED]** Memperbarui 6 test lama ke namespace `Vandiza\NetsightCore\*` (`91/91` pass) dan menaikkan seluruh GitHub Actions ke runtime Node 24 native.
+
 ## [1.9.0] - 2026-12-19
 
 ### Immutable Release & Self-Hosted / On-Premise Update Engine

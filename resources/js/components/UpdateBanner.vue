@@ -246,4 +246,43 @@ watch(
   opacity: 0;
   transform: translateY(12px);
 }
+
+@media (max-width: 768px) {
+  .update-banner {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 12px);
+    padding: 12px 14px;
+  }
+
+  .update-banner__close {
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: -8px -8px -8px 0;
+  }
+
+  .update-banner__cmd {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .update-banner__cmd code {
+    overflow-x: auto;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+  }
+
+  .update-banner__copy {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+}
 </style>

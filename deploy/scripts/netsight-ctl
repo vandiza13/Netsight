@@ -752,12 +752,24 @@ def cmd_install(args: argparse.Namespace) -> int:
         write_secret_if_missing(secrets_dir / "app_key", "base64:" + base64.b64encode(secrets.token_bytes(32)).decode())
         write_secret_if_missing(secrets_dir / "vpn_api_token", secrets.token_hex(32))
 
-        # Ensure mongo-init.js exists if bundled
-        mongo_src = script_root.parent / "docker" / "mongo-init.js"
+        # Ensure mongo-init.js exists as a file (prevents Docker creating a phantom directory)
         mongo_dst = install_dir / "docker" / "mongo-init.js"
-        if mongo_src.is_file() and not mongo_dst.is_file():
-            mongo_dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(mongo_src, mongo_dst)
+        if mongo_dst.is_dir():
+            shutil.rmtree(mongo_dst)
+        if not mongo_dst.is_file():
+            for candidate in (
+                script_root.parent / "docker" / "mongo-init.js",
+                script_root / "mongo-init.js",
+                Path.cwd() / "mongo-init.js",
+            ):
+                if candidate.is_file():
+                    mongo_dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(candidate, mongo_dst)
+                    break
+        if not mongo_dst.is_file():
+            raise RuntimeError(
+                f"File wajib {mongo_dst} tidak ditemukan. Sertakan mongo-init.js dari paket rilis sebelum install."
+            )
 
         # Resolve images from manifest or registry + version
         manifest: Optional[dict] = None

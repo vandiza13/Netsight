@@ -5,6 +5,7 @@
         <component :is="Component" :key="route.path" />
       </transition>
     </router-view>
+    <MobileBottomNav v-if="showMobileNav" />
     <ToastNotification />
     <LicenseError />
     <UpdateBanner />
@@ -12,11 +13,21 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import axios from 'axios'
+import { useAuthStore } from './stores/authStore'
+import MobileBottomNav from './components/MobileBottomNav.vue'
 import ToastNotification from './components/ToastNotification.vue'
 import LicenseError from './components/LicenseError.vue'
 import UpdateBanner from './components/UpdateBanner.vue'
+
+const route = useRoute()
+const auth = useAuthStore()
+
+const showMobileNav = computed(() => {
+  return auth.isAuthenticated && route.path !== '/login' && route.path !== '/onboarding'
+})
 
 onMounted(() => {
   // Ping backend to immediately trigger LicenseGuardMiddleware
@@ -29,6 +40,7 @@ onMounted(() => {
 <style scoped>
 #netsight-app {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg-primary);
   color: var(--text-primary);
 }

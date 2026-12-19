@@ -1,7 +1,7 @@
 <template>
-  <aside class="sidebar" :class="{ 'sidebar--open': isOpen }">
+  <aside class="sidebar" :class="{ 'sidebar--open': effectiveOpen }">
     <!-- Overlay for mobile -->
-    <div class="sidebar__overlay" @click="$emit('close')" />
+    <div class="sidebar__overlay" @click="closeAll" />
 
     <nav class="sidebar__inner">
       <!-- Logo area -->
@@ -18,6 +18,12 @@
             </text>
           </g>
         </svg>
+        <button type="button" class="sidebar__close-btn" @click="closeAll" aria-label="Tutup menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
       </div>
 
       <!-- Section: Main -->
@@ -62,6 +68,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
+import { useMobileNav } from '../composables/useMobileNav'
+import { useAndroidBack } from '../composables/useAndroidBack'
 
 // ── Lucide-style SVG Icons (inline, 18x18, stroke-based) ──────
 const icons = {
@@ -86,7 +94,7 @@ interface NavItem {
   badgeClass?: string
 }
 
-defineProps<{
+const props = defineProps<{
   isOpen: boolean
 }>()
 
@@ -97,11 +105,22 @@ const emit = defineEmits<{
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
+const { drawerOpen, closeDrawer } = useMobileNav()
+
+const effectiveOpen = computed(() => props.isOpen || drawerOpen.value)
+
+function closeAll() {
+  closeDrawer()
+  emit('close')
+}
+
+useAndroidBack(effectiveOpen, closeAll)
 
 const activeItem = ref('dashboard')
 
-// Sync active item with current route
+// Sync active item with current route and auto-close drawer on route change
 watch(() => route.path, (newPath) => {
+  closeDrawer()
   if (newPath === '/routers') {
     activeItem.value = 'routers'
   } else if (newPath === '/vpn') {
@@ -166,7 +185,7 @@ function handleNav(key: string) {
     router.push('/inspect')
   }
   
-  emit('close') // Close sidebar on mobile
+  closeAll() // Close sidebar on mobile
 }
 </script>
 
@@ -199,6 +218,28 @@ function handleNav(key: string) {
 /* ── Logo ──────────────────────────────────────────────────── */
 .sidebar__logo {
   padding: 8px 8px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebar__close-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  background: var(--surface-2);
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.sidebar__close-btn:active {
+  color: var(--text-1);
+  background: var(--surface-3);
 }
 
 .sidebar__logo-svg {
@@ -355,28 +396,55 @@ function handleNav(key: string) {
     top: 0;
     left: 0;
     bottom: 0;
-    width: 260px;
+    width: min(290px, 84vw);
     transform: translateX(-100%);
-    transition: transform 0.3s var(--ease);
+    transition: transform 0.28s var(--ease);
+    z-index: 260;
+    pointer-events: none;
   }
 
   .sidebar--open {
     transform: translateX(0);
+    pointer-events: auto;
   }
 
   .sidebar--open .sidebar__overlay {
     display: block;
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
     background: var(--overlay);
     z-index: -1;
   }
 
   .sidebar__inner {
     box-shadow: var(--elevated-shadow);
+    padding: calc(14px + var(--safe-top)) 14px calc(20px + var(--safe-bottom));
+    overscroll-behavior: contain;
+  }
+
+  .sidebar__logo {
+    padding: 4px 4px 16px;
+  }
+
+  .sidebar__logo-svg {
+    max-width: 168px;
+  }
+
+  .sidebar__close-btn {
+    display: flex;
+  }
+
+  .sidebar__nav {
+    gap: 4px;
+  }
+
+  .sidebar__link {
+    min-height: 48px;
+    padding: 10px 14px;
+    font-size: 0.9rem;
+    gap: 12px;
   }
 }
 </style>
