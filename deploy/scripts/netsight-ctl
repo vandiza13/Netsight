@@ -144,6 +144,17 @@ def merge_env_defaults(existing_text: str, defaults_text: str) -> Tuple[str, Lis
     return merged, added_keys
 
 
+def strip_image_digest(ref: str) -> str:
+    """Return tag-only image reference (docker save/load stores tags without repo digests)."""
+    return ref.split("@", 1)[0].strip()
+
+
+def normalize_images_for_source(images: Dict[str, str], offline: bool) -> Dict[str, str]:
+    if not offline:
+        return dict(images)
+    return {key: strip_image_digest(str(val)) for key, val in images.items()}
+
+
 def format_env_images(
     app_image: str,
     web_image: str,
@@ -654,6 +665,20 @@ def wait_for_health(install_dir: Path, timeout_seconds: int = 60) -> Tuple[bool,
     return False, last_reason
 
 
+def wait_for_vpn_socket(compose: List[str], timeout_seconds: int = 30) -> bool:
+    deadline = time.time() + timeout_seconds
+    while time.time() < deadline:
+        res = run_cmd(
+            compose + ["exec", "-T", "app", "test", "-S", "/run/netsight-vpn/agent.sock"],
+            check=False,
+            capture=True,
+        )
+        if res.returncode == 0:
+            return True
+        time.sleep(2)
+    return False
+
+
 def tighten_env_perms(env_path: Path) -> None:
     if not env_path.is_file():
         return
@@ -730,8 +755,10 @@ def cmd_install(args: argparse.Namespace) -> int:
             env_text = set_env_value(env_text, "GENIEACS_NBI_SECRET", secrets.token_hex(24))
         if not parsed.get("GENIEACS_UI_JWT_SECRET") or parsed.get("GENIEACS_UI_JWT_SECRET") == "netsight_genieacs_secret_key":
             env_text = set_env_value(env_text, "GENIEACS_UI_JWT_SECRET", secrets.token_hex(24))
-        if not parsed.get("VPN_API_TOKEN"):
-            env_text = set_env_value(env_text, "VPN_API_TOKEN", secrets.token_hex(32))
+        vpn_api_token = parsed.get("VPN_API_TOKEN", "").strip()
+        if not vpn_api_token:
+            vpn_api_token = secrets.token_hex(32)
+            env_text = set_env_value(env_text, "VPN_API_TOKEN", vpn_api_token)
 
         if vpn_enabled and not args.non_interactive:
             vpn_host = input("IP Publik VPS / Domain DNS-only untuk VPN: ").strip()
@@ -750,7 +777,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         write_secret_if_missing(secrets_dir / "db_password", base64.b64encode(secrets.token_bytes(16)).decode())
         write_secret_if_missing(secrets_dir / "redis_password", base64.b64encode(secrets.token_bytes(16)).decode())
         write_secret_if_missing(secrets_dir / "app_key", "base64:" + base64.b64encode(secrets.token_bytes(32)).decode())
-        write_secret_if_missing(secrets_dir / "vpn_api_token", secrets.token_hex(32))
+        write_secret_if_missing(secrets_dir / "vpn_api_token", vpn_api_token)
 
         # Ensure mongo-init.js exists as a file (prevents Docker creating a phantom directory)
         mongo_dst = install_dir / "docker" / "mongo-init.js"
@@ -775,10 +802,12 @@ def cmd_install(args: argparse.Namespace) -> int:
         manifest: Optional[dict] = None
         if args.manifest:
             manifest = resolve_manifest(install_dir, args.manifest, None)
-            images = manifest["images"]
             app_ver = str(manifest["version"]).lstrip("v")
             vpn_ver = str(manifest["vpn_version"]).lstrip("v")
             pull_or_load_images(manifest, Path(args.bundle) if args.bundle else None, vpn_enabled)
+            # Offline `.tar.zst` bundles are saved by tag (without RepoDigests), so use tag-only refs
+            # when --bundle is provided to prevent docker compose from attempting a GHCR pull.
+            images = normalize_images_for_source(manifest["images"], offline=bool(args.bundle))
         else:
             reg = (args.registry or "ghcr.io/vandiza13").rstrip("/")
             app_ver = (args.version or "1.9.0").lstrip("v")
@@ -817,7 +846,11 @@ def cmd_install(args: argparse.Namespace) -> int:
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "route:cache"])
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "view:cache"])
         if vpn_enabled:
-            run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "netsight:vpn-sync"], check=False)
+            print("Menunggu socket netsight-vpn siap...")
+            if wait_for_vpn_socket(compose, timeout_seconds=30):
+                run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "netsight:vpn-sync"], check=False)
+            else:
+                print("! Peringatan: /run/netsight-vpn/agent.sock belum muncul dalam 30 detik — jalankan `netsight:vpn-sync` setelah container vpn siap.")
 
         print("\n✓ Instalasi NETSIGHT selesai!")
         print(f"  Versi:  v{app_ver}")
@@ -872,7 +905,7 @@ def cmd_update(args: argparse.Namespace) -> int:
 
         vpn_enabled = is_vpn_enabled(install_dir)
         update_vpn = vpn_enabled and (bool(manifest.get("requires_vpn_restart")) or bool(args.update_vpn))
-        images = manifest["images"]
+        images = normalize_images_for_source(manifest["images"], offline=bool(args.bundle))
 
         print(f"Rencana update: v{current} -> v{target}")
         print(f"  app image : {images['app']}")
@@ -953,7 +986,8 @@ def cmd_update(args: argparse.Namespace) -> int:
             # 6. Switch ONLY app + web (plus vpn if explicitly flagged)
             services = ["app", "web"] + (["vpn"] if update_vpn else [])
             print(f"Mengalihkan service: {', '.join(services)} ...")
-            run_cmd(compose + ["up", "-d", "--no-build"] + services)
+            pull_flags = ["--pull", "never"] if args.bundle else []
+            run_cmd(compose + ["up", "-d", "--no-build"] + pull_flags + services)
 
             run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "config:cache"])
             run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "route:cache"])
@@ -965,8 +999,12 @@ def cmd_update(args: argparse.Namespace) -> int:
                 run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "netsight:setup-acs"], check=False)
 
             if update_vpn:
-                print("Menyinkronkan peers VPN...")
-                run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "netsight:vpn-sync"], check=False)
+                print("Menunggu socket netsight-vpn siap...")
+                if wait_for_vpn_socket(compose, timeout_seconds=30):
+                    print("Menyinkronkan peers VPN...")
+                    run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "netsight:vpn-sync"], check=False)
+                else:
+                    print("! Peringatan: socket netsight-vpn belum siap dalam 30 detik.")
 
             # 7. Healthcheck gate
             print("Memeriksa kesehatan layanan (timeout 60 detik)...")

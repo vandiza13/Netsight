@@ -1,6 +1,6 @@
 <?php
 
-// Load Docker Secrets into environment if they exist
+// Load Docker Secrets into environment if readable (prefer staged root:www-data copy)
 $secrets = [
     'db_password' => 'DB_PASSWORD',
     'redis_password' => 'REDIS_PASSWORD',
@@ -9,13 +9,20 @@ $secrets = [
 ];
 
 foreach ($secrets as $fileName => $envKey) {
-    $secretPath = "/run/secrets/{$fileName}";
-    if (file_exists($secretPath)) {
-        $value = trim(file_get_contents($secretPath));
-        if ($value !== '') {
-            $_ENV[$envKey] = $value;
-            $_SERVER[$envKey] = $value;
-            putenv("{$envKey}={$value}");
+    $candidates = [
+        "/run/netsight-secrets/{$fileName}",
+        "/run/secrets/{$fileName}",
+    ];
+    foreach ($candidates as $secretPath) {
+        if (is_file($secretPath) && is_readable($secretPath)) {
+            $raw = file_get_contents($secretPath);
+            $value = $raw === false ? '' : trim($raw);
+            if ($value !== '') {
+                $_ENV[$envKey] = $value;
+                $_SERVER[$envKey] = $value;
+                putenv("{$envKey}={$value}");
+            }
+            break;
         }
     }
 }
@@ -23,6 +30,7 @@ foreach ($secrets as $fileName => $envKey) {
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -45,9 +53,15 @@ return Application::configure(basePath: dirname(__DIR__))
             \Vandiza\NetsightCore\Http\Middleware\AcceptQueryToken::class,
         ]);
 
+        // Return 401 JSON for unauthenticated API calls instead of redirecting to missing route('login')
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/login');
+
         // Sanctum stateful middleware for SPA authentication
         $middleware->statefulApi();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->shouldRenderJsonWhen(
+            fn (Request $request, \Throwable $e) => $request->is('api/*') || $request->expectsJson()
+        );
         \Sentry\Laravel\Integration::handles($exceptions);
     })->create();

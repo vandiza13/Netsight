@@ -54,4 +54,20 @@ if [ -f /var/www/html/storage/app/license.key ]; then
     chmod 640 /var/www/html/storage/app/license.key || true
 fi
 
+# Stage Docker secrets into a container-local dir readable by www-data (GID 82)
+# without weakening host secret file permissions (kept strictly 0600 root:root).
+SECRETS_STAGE="/run/netsight-secrets"
+if [ -d /run/secrets ]; then
+    mkdir -p "${SECRETS_STAGE}"
+    chown root:www-data "${SECRETS_STAGE}" || true
+    chmod 0750 "${SECRETS_STAGE}" || true
+    for s in db_password redis_password app_key vpn_api_token; do
+        if [ -f "/run/secrets/${s}" ]; then
+            cp -f "/run/secrets/${s}" "${SECRETS_STAGE}/${s}"
+            chown root:www-data "${SECRETS_STAGE}/${s}" || true
+            chmod 0440 "${SECRETS_STAGE}/${s}" || true
+        fi
+    done
+fi
+
 exec "$@"

@@ -169,6 +169,20 @@ class NetsightCtlUnitTests(unittest.TestCase):
             self.assertEqual((idir / ".current_version").read_text(encoding="utf-8").strip(), "1.9.0")
             self.assertNotIn("NEW_KEY", (idir / ".env").read_text(encoding="utf-8"))
 
+    def test_strip_image_digest_and_offline_normalization(self):
+        raw = {
+            "app": "ghcr.io/vandiza13/netsight-app:1.9.2@sha256:abcdef",
+            "web": "ghcr.io/vandiza13/netsight-web:1.9.2@sha256:123456",
+            "vpn": "ghcr.io/vandiza13/netsight-vpn:1.0.0",
+        }
+        self.assertEqual(ctl.strip_image_digest(raw["app"]), "ghcr.io/vandiza13/netsight-app:1.9.2")
+        online = ctl.normalize_images_for_source(raw, offline=False)
+        self.assertEqual(online["app"], raw["app"])
+        offline = ctl.normalize_images_for_source(raw, offline=True)
+        self.assertEqual(offline["app"], "ghcr.io/vandiza13/netsight-app:1.9.2")
+        self.assertEqual(offline["web"], "ghcr.io/vandiza13/netsight-web:1.9.2")
+        self.assertEqual(offline["vpn"], "ghcr.io/vandiza13/netsight-vpn:1.0.0")
+
 
 if __name__ == "__main__":
     unittest.main()

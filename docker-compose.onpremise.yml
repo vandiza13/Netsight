@@ -110,8 +110,8 @@ services:
     restart: unless-stopped
     depends_on:
       - mongodb
-    # Disable UI to save RAM. Only run CWMP, NBI, and FS.
-    command: /bin/sh -c "genieacs-cwmp & genieacs-nbi & genieacs-fs & wait -n"
+    # Use image's native supervisord (binaries live in /opt/genieacs/dist/bin, not PATH;
+    # Debian /bin/sh lacks `wait -n`).
     expose:
       - "7547"
       - "7557"

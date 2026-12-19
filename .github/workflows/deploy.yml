@@ -354,6 +354,11 @@ jobs:
           echo "/api/settings/license-check HTTP status (unlicensed): $LIC_CODE"
           test "$LIC_CODE" = "403"
           echo "$LIC_BODY" | grep -q "LICENSE_EXPIRED"
+          ! echo "$LIC_BODY" | grep -q "Warning:"
+
+          VER_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/system/version)"
+          echo "/api/system/version HTTP status (unauth, no Accept header): $VER_CODE"
+          test "$VER_CODE" = "401" || test "$VER_CODE" = "403"
 
           echo "All smoke checks PASSED."
 

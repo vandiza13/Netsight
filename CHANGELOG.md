@@ -9,6 +9,17 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.9.2] - 2026-12-19
+
+### Perbaikan Hasil Rehearsal VPS B (Mode `vps-vpn` & Bundle Offline)
+- **[FIXED]** Menghapus `command: /bin/sh -c "genieacs-cwmp & genieacs-nbi & genieacs-fs & wait -n"` dari `deploy/compose.base.yml` dan `docker-compose.onpremise.yml` karena `drumsergio/genieacs:1.2.9` memakai `/bin/sh` (tidak mendukung `wait -n`) dan binary berada di `/opt/genieacs/dist/bin`; container kini berjalan stabil memakai `supervisord` bawaan image.
+- **[FIXED]** Memperbaiki `Permission denied` pada `/run/secrets/*` untuk worker `www-data` (`php-fpm`, `horizon`, `scheduler`, termasuk error Redis `NOAUTH`) dengan menyalin secrets ke `/run/netsight-secrets` (`root:www-data`, `0440`) di dalam `docker/entrypoint-app.sh` tanpa melemahkan permission file secret di host (`0600 root:root`), serta menambahkan cek `is_readable()` di `bootstrap/app.php`.
+- **[FIXED]** Memperbaiki `netsight-ctl` agar menormalkan referensi image menjadi *tag-only* (tanpa `@sha256:...`) saat memakai `--bundle` offline dan menambahkan `--pull never` saat `netsight-ctl update --bundle`, sehingga instalasi/update air-gapped tidak lagi mencoba menarik digest dari GHCR.
+- **[FIXED]** Menambahkan tunggu readiness socket `/run/netsight-vpn/agent.sock` (hingga 30 detik) di `netsight-ctl install` dan `update --update-vpn` sebelum menjalankan `netsight:vpn-sync`.
+- **[FIXED]** Menyamakan token `VPN_API_TOKEN` di `.env` dan `docker/secrets/vpn_api_token` saat fresh install agar tidak pernah berbeda.
+- **[FIXED]** Mengatur `redirectGuestsTo` dan `shouldRenderJsonWhen` untuk rute `api/*` di `bootstrap/app.php` agar request API tanpa header `Accept: application/json` mengembalikan HTTP `401` JSON (bukan `500 Route [login] not defined`).
+- **[CHANGED]** Menyinkronkan default `APP_VERSION` di `deploy/env.defaults` ke `1.9.2` dan menambah verifikasi smoke test CI untuk header/status `/api/system/version` (`401`) serta bebas warning PHP pada `/api/settings/license-check`.
+
 ## [1.9.1] - 2026-12-19
 
 ### Patch Paket Rilis On-Premise & Integrasi Publish Manifest
