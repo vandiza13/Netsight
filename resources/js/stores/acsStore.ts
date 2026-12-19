@@ -412,6 +412,16 @@ export const useAcsStore = defineStore('acs', () => {
     }
   }
 
+  const deduplicateAlerts = async () => {
+    try {
+      const response = await api.post('/acs/alerts/deduplicate')
+      await fetchStats()
+      return response.data
+    } catch (err: any) {
+      throw err.response?.data || { message: 'Gagal membersihkan alert duplikat.' }
+    }
+  }
+
   const fetchAlertRules = async () => {
     try {
       const response = await api.get('/acs/alert-rules')
@@ -540,6 +550,7 @@ export const useAcsStore = defineStore('acs', () => {
     fetchAlerts,
     resolveAlert,
     resolveAllAlerts,
+    deduplicateAlerts,
     fetchAlertRules,
     saveAlertRule,
     deleteAlertRule,

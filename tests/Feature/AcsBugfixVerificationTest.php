@@ -391,4 +391,63 @@ class AcsBugfixVerificationTest extends TestCase
         (new SyncAcsTasksJob())->handle();
         $this->assertEquals('pending', $emptyTask->fresh()->status);
     }
+
+    public function test_deduplicate_alerts_keeps_latest_unresolved_per_rule_and_device(): void
+    {
+        $device = AcsDevice::create([
+            'genieacs_id' => 'DEV-DEDUP-01',
+            'serial_number' => 'SN-DEDUP-01',
+            'status' => 'online',
+        ]);
+
+        $ruleA = AcsAlertRule::create([
+            'name' => 'Rule A',
+            'rule_type' => 'rx_threshold',
+            'condition' => '<',
+            'threshold_value' => -27.0,
+            'severity' => 'critical',
+            'is_active' => true,
+            'cooldown_minutes' => 5,
+            'channel' => 'none',
+        ]);
+
+        $ruleB = AcsAlertRule::create([
+            'name' => 'Rule B',
+            'rule_type' => 'stale_inform',
+            'condition' => '>',
+            'threshold_value' => 24,
+            'severity' => 'warning',
+            'is_active' => true,
+            'cooldown_minutes' => 5,
+            'channel' => 'none',
+        ]);
+
+        AcsAlert::create(['acs_alert_rule_id' => $ruleA->id, 'acs_device_id' => $device->id, 'severity' => 'critical', 'title' => 'Old 1', 'message' => 'dup', 'is_resolved' => false]);
+        AcsAlert::create(['acs_alert_rule_id' => $ruleA->id, 'acs_device_id' => $device->id, 'severity' => 'critical', 'title' => 'Old 2', 'message' => 'dup', 'is_resolved' => false]);
+        $latestA = AcsAlert::create(['acs_alert_rule_id' => $ruleA->id, 'acs_device_id' => $device->id, 'severity' => 'critical', 'title' => 'Latest A', 'message' => 'keep', 'is_resolved' => false]);
+        $latestB = AcsAlert::create(['acs_alert_rule_id' => $ruleB->id, 'acs_device_id' => $device->id, 'severity' => 'warning', 'title' => 'Latest B', 'message' => 'keep', 'is_resolved' => false]);
+
+        $tier1 = StaffNoc::create([
+            'name' => 'T1',
+            'email' => 't1-dedup@netsight.test',
+            'password_hash' => Hash::make('Password123!A'),
+            'role' => 'TIER_1',
+            'is_active' => true,
+            'must_change_password' => false,
+        ]);
+
+        $this->actingAs($tier1)
+            ->postJson('/api/acs/alerts/deduplicate')
+            ->assertStatus(403);
+
+        $res = $this->actingAs($this->admin)
+            ->postJson('/api/acs/alerts/deduplicate')
+            ->assertStatus(200);
+
+        $this->assertEquals(2, $res->json('resolved_duplicates'));
+        $this->assertEquals(2, $res->json('remaining_unique'));
+        $this->assertEquals(2, AcsAlert::where('is_resolved', false)->count());
+        $this->assertFalse($latestA->fresh()->is_resolved);
+        $this->assertFalse($latestB->fresh()->is_resolved);
+    }
 }

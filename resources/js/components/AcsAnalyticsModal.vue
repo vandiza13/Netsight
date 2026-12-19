@@ -50,18 +50,27 @@
             {{ feedbackMsg }}
           </div>
 
-          <div class="flex-between align-center mb-3">
+          <div class="flex-between align-center mb-3" style="flex-wrap: wrap; gap: 0.5rem;">
             <span class="text-xs text-muted">
-              Menampilkan peringatan telemetri aktif yang belum ditandai selesai.
+              Menampilkan <strong>{{ alerts.length }}</strong> dari <strong>{{ unresolvedAlertsCount }}</strong> peringatan aktif yang belum selesai.
             </span>
-            <button
-              v-if="auth.isTier2 && alerts.length > 0"
-              class="btn btn-secondary btn-xs"
-              @click="handleResolveAll"
-              title="Tandai semua alert sebagai terselesaikan"
-            >
-              ✓ Selesaikan Semua (Resolve All)
-            </button>
+            <div v-if="auth.isTier2 && unresolvedAlertsCount > 0" class="alert-toolbar-actions">
+              <button
+                class="btn btn-outline btn-xs"
+                :disabled="isDeduplicating"
+                @click="handleDeduplicate"
+                title="Simpan 1 peringatan terbaru per aturan & modem, tandai duplikat lama sebagai selesai"
+              >
+                {{ isDeduplicating ? 'Membersihkan...' : '🧹 Bersihkan Duplikat' }}
+              </button>
+              <button
+                class="btn btn-secondary btn-xs"
+                @click="handleResolveAll"
+                title="Tandai semua alert sebagai terselesaikan"
+              >
+                ✓ Selesaikan Semua
+              </button>
+            </div>
           </div>
 
           <div v-if="isLoadingAlerts" class="loading-state">
@@ -126,6 +135,20 @@
                   RX: <strong class="text-rose">{{ alert.metric_snapshot?.rx_power_dbm }} dBm</strong>
                 </span>
               </div>
+            </div>
+
+            <div v-if="alertsLastPage > 1" class="alerts-pagination">
+              <button
+                class="btn btn-outline btn-xs"
+                :disabled="alertsPage <= 1 || isLoadingAlerts"
+                @click="loadAlertsPage(alertsPage - 1)"
+              >&laquo; Prev</button>
+              <span class="text-xs text-muted">Hal. {{ alertsPage }} / {{ alertsLastPage }}</span>
+              <button
+                class="btn btn-outline btn-xs"
+                :disabled="alertsPage >= alertsLastPage || isLoadingAlerts"
+                @click="loadAlertsPage(alertsPage + 1)"
+              >Next &raquo;</button>
             </div>
           </div>
         </div>
@@ -276,7 +299,12 @@ const auth = useAuthStore()
 
 const activeTab = ref<'alerts' | 'spectrum' | 'areas'>('alerts')
 const isLoadingAlerts = ref(false)
+const isDeduplicating = ref(false)
 const alerts = ref<any[]>([])
+const alertsPage = ref(1)
+const alertsLastPage = ref(1)
+const totalAlerts = ref(0)
+const alertsLoaded = ref(false)
 const analytics = ref<any>(null)
 const feedbackMsg = ref('')
 const feedbackType = ref<'success' | 'danger'>('success')
@@ -293,7 +321,7 @@ const showFeedback = (msg: string, type: 'success' | 'danger' = 'success') => {
 }
 
 const unresolvedAlertsCount = computed(() => {
-  return alerts.value.length
+  return alertsLoaded.value ? totalAlerts.value : (store.stats?.unresolved_alerts ?? 0)
 })
 
 const totalDevicesSpectrum = computed(() => {
@@ -324,25 +352,52 @@ const formatTime = (iso: string) => {
   })
 }
 
-const loadData = async () => {
+const loadAlertsPage = async (page = 1) => {
   isLoadingAlerts.value = true
   try {
-    const alertData = await store.fetchAlerts(1, { resolved: false })
+    const alertData = await store.fetchAlerts(page, { resolved: false })
     alerts.value = alertData.data || []
-    analytics.value = await store.fetchHealthAnalytics()
+    alertsPage.value = alertData.current_page || 1
+    alertsLastPage.value = alertData.last_page || 1
+    totalAlerts.value = Number(alertData.total ?? alerts.value.length)
+    alertsLoaded.value = true
   } finally {
     isLoadingAlerts.value = false
   }
+}
+
+const loadData = async () => {
+  await loadAlertsPage(1)
+  analytics.value = await store.fetchHealthAnalytics()
 }
 
 const handleResolve = async (id: number) => {
   try {
     await store.resolveAlert(id)
     alerts.value = alerts.value.filter(a => a.id !== id)
+    totalAlerts.value = Math.max(0, totalAlerts.value - 1)
     showFeedback('Peringatan berhasil ditandai selesai.', 'success')
     emit('updated')
+    if (alerts.value.length === 0 && totalAlerts.value > 0) {
+      await loadAlertsPage(Math.max(1, alertsPage.value - 1))
+    }
   } catch (err: any) {
     showFeedback(err.message || 'Gagal menyelesaikan alert.', 'danger')
+  }
+}
+
+const handleDeduplicate = async () => {
+  if (!confirm('Bersihkan semua alert duplikat lama dan sisakan hanya 1 peringatan terbaru per aturan & modem?')) return
+  isDeduplicating.value = true
+  try {
+    const res = await store.deduplicateAlerts()
+    showFeedback(res?.message || 'Alert duplikat berhasil dibersihkan.', 'success')
+    await loadAlertsPage(1)
+    emit('updated')
+  } catch (err: any) {
+    showFeedback(err.message || 'Gagal membersihkan alert duplikat.', 'danger')
+  } finally {
+    isDeduplicating.value = false
   }
 }
 
@@ -351,6 +406,9 @@ const handleResolveAll = async () => {
     try {
       await store.resolveAllAlerts()
       alerts.value = []
+      totalAlerts.value = 0
+      alertsPage.value = 1
+      alertsLastPage.value = 1
       showFeedback('Semua peringatan aktif berhasil diselesaikan.', 'success')
       emit('updated')
     } catch (err: any) {
@@ -576,6 +634,19 @@ onUnmounted(() => {
   background: rgba(244, 63, 94, 0.14);
   border: 1px solid rgba(244, 63, 94, 0.3);
   color: #fda4af;
+}
+.alert-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.alerts-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
 }
 .alert-actions {
   display: flex;

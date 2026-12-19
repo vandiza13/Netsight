@@ -25,11 +25,15 @@
           </div>
 
           <div class="header-action-buttons">
-            <button class="btn btn-secondary relative" @click="isAnalyticsModalOpen = true" title="Analitik Kesehatan Optik & Feed Peringatan">
+            <button
+              class="btn btn-secondary btn-alert-trigger"
+              @click="isAnalyticsModalOpen = true"
+              :title="(store.stats?.unresolved_alerts ?? 0) > 0 ? `Analitik Kesehatan Optik & ${store.stats.unresolved_alerts} Peringatan Aktif` : 'Analitik Kesehatan Optik & Feed Peringatan'"
+            >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
               <span>Alert & Analitik</span>
               <span v-if="(store.stats?.unresolved_alerts ?? 0) > 0" class="badge-alert-count">
-                {{ store.stats?.unresolved_alerts }}
+                {{ store.stats.unresolved_alerts > 99 ? '99+' : store.stats.unresolved_alerts }}
               </span>
             </button>
             <button v-if="auth.isAdmin" class="btn btn-outline" @click="isAlertSettingsModalOpen = true" title="Konfigurasi Notifikasi Bot Telegram & WhatsApp Gateway (Admin)">
@@ -210,7 +214,7 @@
                   @input="handleSearchInput"
                   @keyup.enter="handleSearch"
                   type="text"
-                  placeholder="Cari SN, MAC, PPPoE username, SSID, IP..."
+                  placeholder="Cari SN, MAC, PPPoE, IP..."
                   class="input-modern search-input"
                 >
                 <button v-if="searchQuery" class="search-clear-btn" @click="clearSearch" title="Hapus pencarian">×</button>
@@ -1453,16 +1457,18 @@ onUnmounted(() => {
 }
 .filter-active-pill {
   position: absolute;
-  top: 8px;
+  top: -8px;
   right: 10px;
-  font-size: 0.65rem;
+  font-size: 0.6rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  padding: 1px 6px;
-  border-radius: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
   background: #38bdf8;
   color: #0f172a;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
 }
 .stat-icon-wrap {
   width: 44px;
@@ -1641,18 +1647,25 @@ onUnmounted(() => {
 .alert-content-flex {
   flex: 1;
 }
+.btn-alert-trigger {
+  position: relative;
+}
 .badge-alert-count {
   position: absolute;
-  top: -6px;
-  right: -6px;
+  top: -7px;
+  right: -7px;
   background: #f43f5e;
   color: #fff;
   font-size: 0.65rem;
   font-weight: 700;
-  padding: 0.1rem 0.45rem;
+  line-height: 1.2;
+  min-width: 20px;
+  text-align: center;
+  padding: 2px 6px;
   border-radius: 999px;
   border: 2px solid #0f172a;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
 }
 .btn-outline-white {
   background: rgba(255, 255, 255, 0.1);
