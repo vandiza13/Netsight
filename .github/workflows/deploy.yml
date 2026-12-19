@@ -230,11 +230,11 @@ jobs:
           docker compose -f docker-compose.onpremise.yml config -q
           touch .env.images
           APP_IMAGE=x WEB_IMAGE=y VPN_IMAGE=z \
-            docker compose -f deploy/compose.base.yml --env-file .env --env-file .env.images config -q
+            docker compose --project-directory . -f deploy/compose.base.yml --env-file .env --env-file .env.images config -q
           APP_IMAGE=x TENANT_NAME=t TENANT_IP=172.20.0.10 \
-            docker compose -f docker/templates/docker-compose.tenant.yml config -q
+            docker compose --project-directory . -f docker/templates/docker-compose.tenant.yml config -q
           APP_IMAGE=x WEB_IMAGE=y TENANT_NAME=t TENANT_IP=172.20.0.10 TENANT_WEB_IP=172.20.0.11 \
-            docker compose -f docker/templates/docker-compose.tenant-immutable.yml config -q
+            docker compose --project-directory . -f docker/templates/docker-compose.tenant-immutable.yml config -q
           python3 -m unittest discover -s deploy/tests -v
           echo "All Compose templates and netsight-ctl unit tests valid."
 
