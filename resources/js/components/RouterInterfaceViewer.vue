@@ -164,6 +164,7 @@
     <Teleport to="body">
       <div class="monitor-overlay" v-if="selectedInterface" @click="selectedInterface = null"></div>
       <div class="monitor-panel" :class="{ 'is-open': selectedInterface }">
+        <div class="sheet-handle mobile-only" />
         <div v-if="selectedInterface" class="monitor-panel-content">
           <div class="monitor-head">
             <div class="monitor-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Live Monitor: <span class="name">{{ selectedInterface.name }}</span></div>
@@ -219,6 +220,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import api from '../utils/api'
+import { useAndroidBack } from '../composables/useAndroidBack'
 
 const props = defineProps<{
   routerId: number
@@ -238,6 +240,13 @@ const interfaces = ref<RouterInterface[]>([])
 const selectedInterface = ref<RouterInterface | null>(null)
 const loading = ref(false)
 const isLivePaused = ref(false)
+
+useAndroidBack(
+  () => !!selectedInterface.value,
+  () => {
+    selectedInterface.value = null
+  }
+)
 
 const trafficData = ref({
   rx_bps: 0,
@@ -1071,15 +1080,51 @@ onBeforeUnmount(() => {
     top: auto;
     bottom: 0;
     right: 0;
-    width: 100vw;
-    height: 70vh;
+    left: 0;
+    width: 100%;
+    height: auto;
+    max-height: 84dvh;
     border-left: none;
-    border-top: 1px solid rgba(34, 211, 238, 0.2);
+    border-top: 1px solid rgba(34, 211, 238, 0.25);
     border-radius: 20px 20px 0 0;
     transform: translateY(100%);
+    overscroll-behavior: contain;
   }
   .monitor-panel.is-open {
     transform: translateY(0);
+  }
+  .monitor-panel-content {
+    padding: 12px 16px calc(20px + var(--safe-bottom));
+    gap: 16px;
+  }
+  .btn-close-monitor {
+    width: 40px;
+    height: 40px;
+  }
+  .monitor-subhead {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 0;
+  }
+  .traffic-grid {
+    gap: 10px;
+  }
+  .traffic-card {
+    padding: 12px;
+  }
+  .traffic-value {
+    font-size: 20px;
+  }
+  .meta-row {
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    margin-top: 4px;
+  }
+}
+
+@media (max-width: 390px) {
+  .traffic-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

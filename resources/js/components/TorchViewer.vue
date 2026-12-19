@@ -22,11 +22,31 @@
         </div>
       </div>
 
+      <!-- MOBILE TAB SWITCHER (≤ 768px) -->
+      <div class="torch-mobile-tabs" role="tablist">
+        <button
+          type="button"
+          class="torch-mobile-tab"
+          :class="{ active: mobileTab === 'live' }"
+          @click="mobileTab = 'live'"
+        >
+          Live Traffic
+        </button>
+        <button
+          type="button"
+          class="torch-mobile-tab"
+          :class="{ active: mobileTab === 'diag' }"
+          @click="mobileTab = 'diag'"
+        >
+          Diagnostik &amp; Queue
+        </button>
+      </div>
+
       <!-- BODY -->
       <div class="body-grid">
 
         <!-- MAIN COLUMN -->
-        <div class="main-col">
+        <div class="main-col" :class="{ 'mobile-tab-hidden': mobileTab !== 'live' }">
 
           <div class="section-label">
             Real-Time Throughput (TX/RX)
@@ -37,7 +57,7 @@
           </div>
 
           <div v-if="warningMessage" class="alert alert-warning mb-4">
-            ⚠️ {{ warningMessage }}
+            {{ warningMessage }}
           </div>
 
           <div v-if="error" class="alert alert-error mb-4">
@@ -108,7 +128,7 @@
         </div>
 
         <!-- SIDE COLUMN -->
-        <div class="side-col">
+        <div class="side-col" :class="{ 'mobile-tab-hidden': mobileTab !== 'diag' }">
 
           <div>
             <div class="section-label">Diagnostic Assistant</div>
@@ -299,6 +319,7 @@
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import api from '../utils/api'
 import LiveTrafficChart from './LiveTrafficChart.vue'
+import { useAndroidBack } from '../composables/useAndroidBack'
 
 const props = defineProps<{
   routerId: number
@@ -308,6 +329,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void
 }>()
+
+const mobileTab = ref<'live' | 'diag'>('live')
+const viewerOpen = ref(true)
+useAndroidBack(viewerOpen, () => {
+  stopTorch()
+})
 
 const status = ref<'CONNECTING' | 'ACTIVE' | 'STOPPING' | 'ERROR' | 'CLOSED'>('CONNECTING')
 const error = ref<string | null>(null)
@@ -325,6 +352,10 @@ const queueInfo = ref<{ name: string, tx_limit: number, rx_limit: number, burst_
 const isTracerouting = ref(false)
 const showTraceroute = ref(false)
 const tracerouteHops = ref<any[]>([])
+
+useAndroidBack(showTraceroute, () => {
+  showTraceroute.value = false
+})
 
 let eventSource: EventSource | null = null
 let heartbeatInterval: ReturnType<typeof setInterval> | null = null
@@ -1033,6 +1064,9 @@ const ontPingResult = ref<any>(null)
 const ontPingError = ref<string | null>(null)
 
 const showUserLogsModal = ref(false)
+useAndroidBack(showUserLogsModal, () => {
+  showUserLogsModal.value = false
+})
 const userLogsList = ref<any[]>([])
 const userLogsError = ref<string | null>(null)
 const isLoadingUserLogs = ref(false)
@@ -1830,59 +1864,92 @@ tbody tr:last-child td { border-bottom: none; }
   border-left: 3px solid var(--text-3);
 }
 
+.torch-mobile-tabs {
+  display: none;
+}
+
 @media (max-width: 768px) {
   .torch-viewer-overlay {
     padding: 0;
+    overscroll-behavior: contain;
   }
   .shell {
-    width: 100vw;
+    width: 100%;
     height: 100vh;
     height: 100dvh;
     max-width: 100vw;
-    max-height: 100vh;
+    max-height: 100dvh;
     border-radius: 0;
     display: flex;
     flex-direction: column;
   }
   .header {
     flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 16px;
+    align-items: stretch;
+    gap: 10px;
+    padding: calc(10px + var(--safe-top)) 12px 10px;
     height: auto;
   }
   .header-left {
     width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .actions {
     width: 100%;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-start;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
   }
   .actions .btn {
-    padding: 6px 10px;
-    font-size: 11px;
-    flex: 1 1 auto;
+    padding: 8px 6px;
+    min-height: 40px;
+    font-size: 12px;
     justify-content: center;
+  }
+  .torch-mobile-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 8px 12px;
+    background: var(--surface-1);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .torch-mobile-tab {
+    min-height: 42px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-2);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    transition: all 0.15s ease;
+  }
+  .torch-mobile-tab.active {
+    background: var(--accent-dim);
+    color: var(--accent);
+    border-color: var(--accent);
   }
   .body-grid {
     display: flex;
     flex-direction: column;
+    flex: 1;
+    min-height: 0;
     overflow: hidden;
   }
-  .main-col {
-    flex: 1;
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-    padding: 12px;
-    overflow-y: auto;
-  }
+  .main-col,
   .side-col {
-    flex: none;
-    height: 40%;
+    flex: 1;
+    height: auto;
+    border-right: none;
+    border-bottom: none;
     padding: 12px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .mobile-tab-hidden {
+    display: none !important;
   }
   .table-scroll {
     overflow-x: auto;
@@ -1890,20 +1957,21 @@ tbody tr:last-child td { border-bottom: none; }
     min-height: 150px;
   }
   table {
-    min-width: 600px;
+    min-width: 560px;
   }
   .footer {
     flex-direction: column;
-    align-items: flex-start;
-    padding: 12px 16px;
-    gap: 12px;
+    align-items: stretch;
+    padding: 10px 12px calc(10px + var(--safe-bottom));
+    gap: 8px;
   }
   .stat-group {
-    flex-wrap: wrap;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
   .stat {
-    width: 45%;
+    width: auto;
   }
 }
 </style>

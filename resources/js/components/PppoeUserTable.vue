@@ -4,7 +4,9 @@
       <div class="search-box">
         <span class="search-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;vertical-align:middle;margin-top:-2px;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
         <input 
-          type="text" 
+          type="search"
+          inputmode="search"
+          enterkeyhint="search"
           v-model="searchQuery" 
           @input="handleSearch"
           placeholder="Search by username..." 
@@ -25,7 +27,7 @@
       </div>
     </div>
 
-    <div class="table-wrapper">
+    <div class="table-wrapper desktop-only">
       <table class="user-table">
         <thead>
           <tr>
@@ -73,6 +75,52 @@
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Mobile Card View (Android-friendly, no horizontal scroll) -->
+    <div class="mobile-card-list mobile-only">
+      <template v-if="loading">
+        <div v-for="n in 4" :key="'sk-'+n" class="mobile-data-card">
+          <div class="skeleton-line" style="width: 60%; height: 18px;"></div>
+          <div class="skeleton-line" style="width: 100%; height: 14px;"></div>
+          <div class="skeleton-line" style="width: 45%; height: 36px;"></div>
+        </div>
+      </template>
+      <div v-else-if="users.length === 0" class="mobile-data-card empty-state">
+        No users found.
+      </div>
+      <div v-else v-for="user in users" :key="'m-'+user.id" class="mobile-data-card">
+        <div class="mobile-data-card__header">
+          <div style="min-width: 0;">
+            <div class="mobile-data-card__title col-username">{{ user.username }}</div>
+            <div class="mobile-data-card__sub" style="margin-top: 2px;">
+              <span class="badge badge--profile">{{ user.profile || 'default' }}</span>
+            </div>
+          </div>
+          <span class="status-indicator" :class="user.is_active_last_check ? 'status-active' : 'status-inactive'">
+            {{ user.is_active_last_check ? 'Active' : 'Disabled' }}
+          </span>
+        </div>
+        <div class="mobile-data-card__grid">
+          <div class="mobile-data-card__field">
+            <span class="mobile-data-card__label">Rate Limit</span>
+            <span class="mobile-data-card__value">
+              <span v-if="user.package_limit_mbps">{{ user.package_limit_mbps }} Mbps</span>
+              <span v-else class="text-muted">Unlimited</span>
+            </span>
+          </div>
+          <div class="mobile-data-card__field">
+            <span class="mobile-data-card__label">Last Synced</span>
+            <span class="mobile-data-card__value text-muted">{{ formatTime(user.synced_at) }}</span>
+          </div>
+        </div>
+        <div class="mobile-data-card__actions">
+          <button class="btn-action btn-torch" @click="$emit('inspect', user.username)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;display:inline-block;vertical-align:middle;margin-right:6px;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            Inspect Live Traffic
+          </button>
+        </div>
+      </div>
     </div>
 
     <div class="pagination" v-if="pagination.lastPage > 1">
@@ -362,21 +410,33 @@ function formatTime(dateString: string | null): string {
   font-size: 0.75rem;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .user-table-header {
     flex-direction: column;
     align-items: stretch;
-    gap: 12px;
+    gap: 10px;
   }
   .search-box {
     width: 100%;
   }
+  .search-input {
+    min-height: 44px;
+  }
   .btn-sync {
     width: 100%;
+    min-height: 44px;
     justify-content: center;
   }
-  .user-table {
-    min-width: 600px;
+  .pagination {
+    gap: 8px;
+  }
+  .page-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+  }
+  .page-info {
+    font-size: 0.78rem;
+    text-align: center;
   }
 }
 </style>

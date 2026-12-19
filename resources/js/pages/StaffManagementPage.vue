@@ -14,7 +14,7 @@
         <section class="stagger">
           <div class="glass-card panel">
             <div class="panel-header">
-              <h3 class="panel-title">👥 Daftar Staf NOC</h3>
+              <h3 class="panel-title">Daftar Staf NOC</h3>
               <button class="btn btn-primary" @click="openModal()">+ Add Staff</button>
             </div>
 
@@ -22,7 +22,7 @@
               Loading data staf...
             </div>
             
-            <div v-else class="table-container">
+            <div v-else class="table-container desktop-only">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -47,8 +47,8 @@
                       </span>
                     </td>
                     <td>
-                      <span v-if="staff.has_totp" class="status-totp status-totp--yes">✅ Setup</span>
-                      <span v-else class="status-totp status-totp--no">❌ Belum Setup</span>
+                      <span v-if="staff.has_totp" class="status-totp status-totp--yes">Aktif</span>
+                      <span v-else class="status-totp status-totp--no">Belum Setup</span>
                     </td>
                     <td class="text-right actions-cell">
                       <button 
@@ -57,16 +57,18 @@
                         title="Reset TOTP" 
                         @click="confirmResetTotp(staff)"
                       >
-                        🔄
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21v-5h5"/></svg>
                       </button>
-                      <button class="btn-icon" title="Edit Staff" @click="openModal(staff)">✏️</button>
+                      <button class="btn-icon" title="Edit Staff" @click="openModal(staff)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                      </button>
                       <button 
                         class="btn-icon btn-icon-danger" 
                         title="Delete Staff" 
                         @click="confirmDelete(staff)"
                         :disabled="auth.user?.email === staff.email"
                       >
-                        🗑️
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                       </button>
                     </td>
                   </tr>
@@ -75,6 +77,56 @@
                   </tr>
                 </tbody>
               </table>
+            </div>
+
+            <!-- Mobile Card View -->
+            <div v-if="!(staffStore.loading && staffStore.staffList.length === 0)" class="mobile-card-list mobile-only">
+              <div v-if="staffStore.staffList.length === 0" class="mobile-data-card text-center text-muted py-8">
+                Belum ada data staf.
+              </div>
+              <div v-else v-for="staff in staffStore.staffList" :key="'ms-'+staff.id" class="mobile-data-card">
+                <div class="mobile-data-card__header">
+                  <div style="min-width: 0;">
+                    <div class="mobile-data-card__title">{{ staff.name }}</div>
+                    <div class="mobile-data-card__sub" style="margin-top: 2px;">{{ staff.email }}</div>
+                  </div>
+                  <span class="badge" :class="staff.is_active ? 'badge-success' : 'badge-danger'">
+                    {{ staff.is_active ? 'ACTIVE' : 'INACTIVE' }}
+                  </span>
+                </div>
+                <div class="mobile-data-card__grid">
+                  <div class="mobile-data-card__field">
+                    <span class="mobile-data-card__label">Peran</span>
+                    <div><span class="badge" :class="getRoleClass(staff.role)">{{ staff.role }}</span></div>
+                  </div>
+                  <div class="mobile-data-card__field">
+                    <span class="mobile-data-card__label">MFA (TOTP)</span>
+                    <span v-if="staff.has_totp" class="status-totp status-totp--yes">Aktif</span>
+                    <span v-else class="status-totp status-totp--no">Belum</span>
+                  </div>
+                </div>
+                <div class="mobile-data-card__actions">
+                  <button class="btn btn-secondary" @click="openModal(staff)">
+                    Edit
+                  </button>
+                  <button
+                    v-if="staff.has_totp"
+                    class="btn btn-secondary"
+                    @click="confirmResetTotp(staff)"
+                  >
+                    Reset TOTP
+                  </button>
+                  <button
+                    class="btn btn-danger-soft"
+                    style="flex: 0 0 48px; display: inline-flex; align-items: center; justify-content: center;"
+                    @click="confirmDelete(staff)"
+                    :disabled="auth.user?.email === staff.email"
+                    aria-label="Hapus staf"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -138,12 +190,16 @@ import { useAuthStore } from '../stores/authStore'
 import { useStaffStore, Staff } from '../stores/staffStore'
 import SidebarNav from '../components/SidebarNav.vue'
 import TopBar from '../components/TopBar.vue'
+import { useAndroidBack } from '../composables/useAndroidBack'
 
 const auth = useAuthStore()
 const staffStore = useStaffStore()
 
 const sidebarOpen = ref(false)
 const isModalOpen = ref(false)
+useAndroidBack(isModalOpen, () => {
+  isModalOpen.value = false
+})
 const isSubmitting = ref(false)
 const formError = ref('')
 
@@ -409,16 +465,19 @@ async function confirmResetTotp(staff: Staff) {
   font-size: 0.9rem;
 }
 .form-input:focus { outline: none; border-color: var(--accent-blue); box-shadow: 0 0 0 2px rgba(59,130,246,0.2); }
-.checkbox-group { margin-top: 24px; margin-bottom: 24px; }
-.checkbox-label {
+.checkbox-group { margin-top: 20px; margin-bottom: 20px; }
+.form-group label.checkbox-label {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  min-height: 44px;
+  margin-bottom: 0;
   cursor: pointer;
   color: var(--text-primary) !important;
 }
 .checkbox-label input[type="checkbox"] {
-  width: 18px; height: 18px;
+  width: 20px; height: 20px;
+  flex-shrink: 0;
   accent-color: var(--accent-blue);
 }
 .modal-actions {
@@ -429,4 +488,58 @@ async function confirmResetTotp(staff: Staff) {
 }
 .alert { padding: 12px; border-radius: var(--radius-sm); margin-top: 16px; font-size: 0.85rem; }
 .alert-error { background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2); }
+
+.btn-danger-soft {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+@media (max-width: 768px) {
+  .staff-mgmt {
+    min-height: 100dvh;
+  }
+  .dashboard__content {
+    padding: 14px 12px;
+  }
+  .dashboard__welcome {
+    margin-bottom: 14px;
+  }
+  .dashboard__heading {
+    font-size: 1.3rem;
+  }
+  .panel {
+    padding: 14px 12px;
+  }
+  .panel-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .panel-header .btn {
+    width: 100%;
+    min-height: 46px;
+  }
+  .modal-overlay {
+    align-items: flex-end;
+    z-index: 300;
+  }
+  .modal-content {
+    max-width: 100%;
+    max-height: 92dvh;
+    overflow-y: auto;
+    padding: 20px 16px calc(22px + var(--safe-bottom));
+    border-radius: 18px 18px 0 0;
+    overscroll-behavior: contain;
+  }
+  .modal-actions {
+    flex-direction: column-reverse;
+    margin-top: 20px;
+    gap: 8px;
+  }
+  .modal-actions .btn {
+    width: 100%;
+    min-height: 46px;
+  }
+}
 </style>

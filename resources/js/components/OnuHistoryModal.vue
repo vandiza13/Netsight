@@ -1,14 +1,15 @@
 <template>
   <div class="modal-backdrop" @click.self="closeModal">
-    <div class="glass-card modal-content-box fade-in-up" style="max-width: 800px; width: 90%;">
+    <div class="glass-card modal-content-box onu-history-box fade-in-up">
+      <div class="sheet-handle mobile-only" />
       <div class="modal-header-row">
         <h3>Histori Redaman Optik (RX) - ONU {{ onu?.onu_index }}</h3>
-        <button class="btn-close" @click="closeModal">
+        <button class="btn-close" @click="closeModal" aria-label="Tutup">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
 
-      <div class="modal-body-scroll custom-scrollbar" style="min-height: 400px; display: flex; flex-direction: column;">
+      <div class="modal-body-scroll onu-history-body custom-scrollbar">
         
         <div v-if="loading" class="loading-state" style="margin: auto;">
           <svg class="spinning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;margin-right:6px;display:inline-block;vertical-align:middle;"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg> Memuat data histori...
@@ -18,7 +19,7 @@
           Tidak ada data histori redaman untuk 7 hari terakhir.
         </div>
         
-        <div v-else class="chart-container" style="flex: 1; position: relative; height: 350px;">
+        <div v-else class="chart-container">
           <Line :data="chartData" :options="chartOptions" />
         </div>
       </div>
@@ -42,6 +43,7 @@ import {
 import { Line } from 'vue-chartjs';
 import api from '../utils/api';
 import { useToastStore } from '../stores/toastStore';
+import { useAndroidBack } from '../composables/useAndroidBack';
 
 ChartJS.register(
   CategoryScale,
@@ -67,6 +69,9 @@ const histories = ref<any[]>([]);
 const closeModal = () => {
   emit('close');
 };
+
+const modalOpen = ref(true);
+useAndroidBack(modalOpen, closeModal);
 
 const fetchHistory = async () => {
   try {
@@ -214,5 +219,56 @@ const chartOptions = {
 .modal-body-scroll {
   padding: 24px;
   overflow-y: auto;
+}
+.onu-history-box {
+  max-width: 800px;
+  width: 90%;
+}
+.onu-history-body {
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+}
+.chart-container {
+  flex: 1;
+  position: relative;
+  height: 350px;
+}
+
+@media (max-width: 768px) {
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .onu-history-box {
+    width: 100%;
+    max-width: 100%;
+    max-height: 85dvh;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .modal-header-row {
+    padding: 12px 16px;
+  }
+
+  .modal-header-row h3 {
+    font-size: 1rem;
+  }
+
+  .btn-close {
+    width: 42px;
+    height: 42px;
+    margin-right: -8px;
+  }
+
+  .onu-history-body {
+    padding: 14px 12px calc(18px + var(--safe-bottom));
+    min-height: 260px;
+  }
+
+  .chart-container {
+    height: 250px;
+  }
 }
 </style>

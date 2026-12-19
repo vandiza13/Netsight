@@ -96,6 +96,7 @@ const closeLineModal = () => {
 .dashboard {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg-primary);
 }
 
@@ -107,7 +108,8 @@ const closeLineModal = () => {
 }
 
 .dashboard__content {
-  height: calc(100vh - 64px);
+  height: calc(100vh - var(--topbar-height));
+  height: calc(100dvh - var(--topbar-height));
   overflow: hidden;
 }
 
@@ -132,5 +134,21 @@ const closeLineModal = () => {
   display: flex;
   flex-direction: column;
   min-height: 0; /* Important for flex children to scroll */
+}
+
+@media (max-width: 768px) {
+  .dashboard__content.map-page-layout {
+    height: calc(100dvh - var(--topbar-height) - var(--bottom-nav-height) - var(--safe-top) - var(--safe-bottom));
+    padding: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  .map-page-header {
+    padding: 8px 10px;
+  }
+
+  .map-page-body {
+    margin: 0 8px 8px;
+  }
 }
 </style>

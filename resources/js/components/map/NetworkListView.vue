@@ -1,6 +1,6 @@
 <template>
   <div class="network-list-view glass-card panel fade-in">
-    <div class="panel-content table-responsive custom-scrollbar">
+    <div class="panel-content table-responsive custom-scrollbar desktop-only">
       <table class="table">
         <thead>
           <tr>
@@ -96,6 +96,72 @@
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Mobile Card View -->
+    <div class="mobile-list-scroll custom-scrollbar mobile-only">
+      <div v-if="store.loading && store.nodes.length === 0" class="text-center py-8">
+        <svg class="spinning text-muted mx-auto" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+        <p class="text-muted mt-2">Memuat data...</p>
+      </div>
+      <div v-else-if="store.nodes.length === 0" class="py-8">
+        <EmptyState title="Tidak ada node ditemukan" message="Coba ubah filter pencarian." />
+      </div>
+      <div v-else class="mobile-card-list">
+        <div v-for="node in store.nodes" :key="'mn-'+node.id" class="mobile-data-card">
+          <div class="mobile-data-card__header">
+            <div class="flex items-center gap-2" style="min-width: 0;">
+              <div class="type-icon" :class="`icon-${node.type}`" style="flex-shrink: 0;">
+                <svg v-if="node.type === 'server'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/></svg>
+                <svg v-else-if="node.type === 'olt'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><path d="M9 22v-4h6v4"/></svg>
+                <svg v-else-if="node.type === 'odc'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+                <svg v-else-if="node.type === 'odp'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
+              </div>
+              <div style="min-width: 0;">
+                <div class="mobile-data-card__title">{{ node.name }}</div>
+                <div class="mobile-data-card__sub">{{ node.code || node.type.toUpperCase() }}</div>
+              </div>
+            </div>
+            <span class="badge" :class="`badge--${node.status_live}`">{{ node.status_live?.toUpperCase() }}</span>
+          </div>
+
+          <div class="mobile-data-card__grid">
+            <div class="mobile-data-card__field">
+              <span class="mobile-data-card__label">Uplink Parent</span>
+              <span class="mobile-data-card__value">
+                <template v-if="node.parent">
+                  {{ node.parent.name }}<span v-if="node.port_on_parent" class="text-muted"> (P{{ node.port_on_parent }})</span>
+                </template>
+                <span v-else class="text-muted italic">Root</span>
+              </span>
+            </div>
+            <div class="mobile-data-card__field">
+              <span class="mobile-data-card__label">Port Terpakai</span>
+              <span class="mobile-data-card__value">
+                <template v-if="['odc', 'odp'].includes(node.type)">
+                  {{ node.used_ports }}/{{ node.total_ports }} ({{ Math.round((node.used_ports / node.total_ports) * 100) }}%)
+                </template>
+                <span v-else class="text-muted">-</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="mobile-data-card__actions">
+            <button class="mobile-map-btn mobile-map-btn--primary" @click="viewOnMap(node.id)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+              Peta
+            </button>
+            <button class="mobile-map-btn" @click="$emit('edit', node)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              Edit
+            </button>
+            <button class="mobile-map-btn mobile-map-btn--danger" style="flex: 0 0 46px;" @click="deleteNode(node.id)" aria-label="Hapus node">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -253,4 +319,44 @@ defineEmits(['edit'])
 .badge--online, .badge--healthy, .badge--active { background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); }
 .badge--offline, .badge--critical { background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); }
 .badge--warning { background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); }
+
+@media (max-width: 768px) {
+  .network-list-view {
+    height: 100%;
+    background: transparent;
+    border: none;
+  }
+
+  .mobile-list-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 2px 12px;
+  }
+
+  .mobile-map-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-1);
+  }
+
+  .mobile-map-btn--primary {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .mobile-map-btn--danger {
+    background: var(--danger-dim);
+    border-color: rgba(239, 68, 68, 0.25);
+    color: var(--danger);
+  }
+}
 </style>

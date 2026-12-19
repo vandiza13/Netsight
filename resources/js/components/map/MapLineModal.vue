@@ -97,9 +97,12 @@
 import { ref, watch, computed } from 'vue'
 import { useNetworkMapStore } from '../../stores/networkMapStore'
 import type { FiberLine } from '../../stores/networkMapStore'
+import { useAndroidBack } from '../../composables/useAndroidBack'
 
 const props = defineProps<{ show: boolean, editLine?: FiberLine | null }>()
 const emit = defineEmits(['close'])
+
+useAndroidBack(() => props.show, () => emit('close'))
 
 const store = useNetworkMapStore()
 
@@ -283,5 +286,51 @@ const closeModal = () => emit('close')
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+
+@media (max-width: 768px) {
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-container {
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    border-bottom: none;
+  }
+
+  .modal-header {
+    padding: 14px 16px;
+  }
+
+  .modal-close {
+    width: 42px;
+    height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: -8px;
+  }
+
+  .modal-body {
+    padding: 14px 16px;
+    overscroll-behavior: contain;
+  }
+
+  .modal-footer {
+    padding: 12px 16px calc(14px + var(--safe-bottom));
+  }
+
+  .modal-footer .btn {
+    flex: 1;
+    min-height: 46px;
+    justify-content: center;
+  }
+
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

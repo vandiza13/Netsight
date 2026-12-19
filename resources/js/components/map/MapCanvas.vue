@@ -284,6 +284,8 @@ onUnmounted(() => {
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid var(--border-color);
+  overscroll-behavior: contain;
+  touch-action: none;
 }
 
 .transparent-leaflet-icon {
@@ -423,5 +425,25 @@ onUnmounted(() => {
 .leaflet-tooltip-left:before, 
 .leaflet-tooltip-right:before {
   border-color: transparent !important;
+}
+
+@media (max-width: 768px) {
+  .map-controls-overlay {
+    top: 10px;
+    right: 10px;
+    padding: 6px;
+    gap: 6px;
+    border-radius: 12px;
+  }
+
+  .map-control-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 8px;
+  }
+
+  .leaflet-popup-content-wrapper {
+    max-width: 82vw;
+  }
 }
 </style>

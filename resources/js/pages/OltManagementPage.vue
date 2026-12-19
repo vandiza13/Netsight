@@ -46,14 +46,13 @@
           <!-- TAB 1: MASTER OLT LIST -->
           <div v-if="activeTab === 'olts'" class="tab-pane fade-in">
             <div v-if="oltStore.loading" class="loading-state">
-              <span class="spinning">🔄</span> Memuat data OLT...
+              Memuat data OLT...
             </div>
 
             <div v-else-if="oltStore.olts.length === 0" class="glass-card empty-panel">
-              <div class="empty-icon-wrap">⚡</div>
               <h3>Belum Ada Perangkat OLT</h3>
-              <p>Tambahkan OLT (HiOSO, V-SOL, HSan, ZTE, Huawei) untuk mulai memantau jaringan optik FTTH.</p>
-              <button class="btn btn-primary mt-3" @click="openAddOltModal">+ Tambah OLT Sekarang</button>
+              <p>Tambahkan OLT untuk memantau status port dan redaman ONU.</p>
+              <button class="btn btn-primary mt-3" @click="openAddOltModal">+ Tambah OLT</button>
             </div>
 
             <div v-else class="olts-grid-container">
@@ -125,7 +124,7 @@
               <div class="filter-flex-bar">
                 <div class="search-wrap">
                   <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                  <input v-model="onuSearch" type="text" placeholder="Cari User PPPoE, Nama, SN, atau MAC..." class="input-modern search-input" />
+                  <input v-model="onuSearch" type="search" inputmode="search" enterkeyhint="search" placeholder="Cari User PPPoE, Nama, SN, atau MAC..." class="input-modern search-input" />
                 </div>
                 
                 <div class="filter-controls">
@@ -146,7 +145,7 @@
                 </div>
               </div>
 
-              <div class="table-container custom-scrollbar">
+              <div class="table-container custom-scrollbar desktop-only">
                 <table class="premium-table">
                   <thead>
                     <tr>
@@ -199,6 +198,50 @@
                   </tbody>
                 </table>
               </div>
+
+              <!-- Mobile ONU Card List -->
+              <div class="mobile-card-list mobile-only">
+                <div v-if="filteredOnus.length === 0" class="mobile-data-card text-center text-gray-500 py-4">
+                  Tidak ada data ONU yang cocok.
+                </div>
+                <div v-else v-for="onu in filteredOnus" :key="'monu-'+onu.id" class="mobile-data-card">
+                  <div class="mobile-data-card__header">
+                    <div style="min-width: 0;">
+                      <div class="mobile-data-card__title">{{ onu.customer_name || onu.onu_description || 'Unlinked' }}</div>
+                      <div class="mobile-data-card__sub">{{ onu.pon_port }} / ONU {{ onu.onu_index }}</div>
+                    </div>
+                    <div :class="['dbm-pill', getDbmClass(onu.rx_power_dbm)]" style="flex-shrink: 0;">
+                      <span class="val">{{ onu.rx_power_dbm ? onu.rx_power_dbm.toFixed(2) + ' dBm' : '-' }}</span>
+                    </div>
+                  </div>
+                  <div class="mobile-data-card__grid">
+                    <div class="mobile-data-card__field">
+                      <span class="mobile-data-card__label">Status</span>
+                      <span class="mobile-data-card__value">
+                        <span :class="['status-badge-modern', statusBadgeClass(onu.status)]">{{ onu.status.toUpperCase() }}</span>
+                      </span>
+                    </div>
+                    <div class="mobile-data-card__field">
+                      <span class="mobile-data-card__label">SN / MAC</span>
+                      <code class="val-code-xs mobile-data-card__value">{{ onu.serial_number || onu.mac_address || '-' }}</code>
+                    </div>
+                    <div v-if="onu.pppoe_username" class="mobile-data-card__field" style="grid-column: span 2;">
+                      <span class="mobile-data-card__label">PPPoE</span>
+                      <span class="pppoe-tag" style="width: fit-content;">{{ onu.pppoe_username }}</span>
+                    </div>
+                  </div>
+                  <div class="mobile-data-card__actions">
+                    <button class="btn btn-sm btn-outline btn-icon-text" @click="openHistoryModal(onu)">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                      <span>Histori</span>
+                    </button>
+                    <button class="btn btn-sm btn-outline btn-icon-text" @click="linkCustomer(onu)">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                      <span>Link User</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -241,11 +284,10 @@
 
                 <div class="form-actions-row">
                   <button type="submit" class="btn btn-primary btn-lg" :disabled="debugging">
-                    <span v-if="debugging" class="spinning">🔄</span>
-                    <span v-else>
+                    <span v-if="!debugging">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px; vertical-align:middle"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
                     </span>
-                    {{ debugging ? 'Scanning SNMP Walk...' : 'Uji OID Sekarang' }}
+                    {{ debugging ? 'Scanning SNMP Walk...' : 'Uji OID' }}
                   </button>
                 </div>
               </form>
@@ -374,6 +416,7 @@ import OnuHistoryModal from '../components/OnuHistoryModal.vue';
 import api from '../utils/api';
 import { useOltStore } from '../stores/oltStore';
 import { useToastStore } from '../stores/toastStore';
+import { useAndroidBack } from '../composables/useAndroidBack';
 
 const sidebarOpen = ref(false);
 const activeTab = ref('olts');
@@ -383,6 +426,10 @@ const toastStore = useToastStore();
 const showOltModal = ref(false);
 const editingOlt = ref<any>(null);
 const savingOlt = ref(false);
+
+useAndroidBack(showOltModal, () => {
+  showOltModal.value = false;
+});
 
 const showHistoryModal = ref(false);
 const selectedOnuForHistory = ref<any>(null);
@@ -1014,6 +1061,10 @@ onMounted(() => {
   box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);
   background: var(--surface-3, rgba(255,255,255,0.05));
 }
+select.input-modern {
+  display: inline-block;
+  min-height: 44px;
+}
 .filter-select {
   min-width: 180px;
 }
@@ -1158,5 +1209,178 @@ onMounted(() => {
 .modal-footer-row {
   display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;
   padding-top: 20px; border-top: 1px solid var(--border-color);
+}
+
+@media (max-width: 768px) {
+  .dashboard {
+    min-height: 100dvh;
+  }
+
+  .dashboard__content {
+    padding: 14px 12px;
+  }
+
+  .flex-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .dashboard__heading {
+    font-size: 1.3rem;
+  }
+
+  .header-action-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .header-action-buttons .btn {
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+  }
+
+  .segmented-control-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .segmented-control-wrapper::-webkit-scrollbar {
+    display: none;
+  }
+
+  .segmented-control {
+    width: 100%;
+    display: flex;
+  }
+
+  .segmented-btn {
+    flex: 1 0 auto;
+    min-height: 42px;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  select.input-modern {
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .olts-grid-container {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .olt-card-item {
+    padding: 16px 14px;
+  }
+
+  .olt-card-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .olt-card-actions {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .btn-action-icon {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .panel-full {
+    padding: 14px 12px;
+  }
+
+  .filter-flex-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .search-wrap,
+  .search-input {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .filter-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .filter-select {
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .form-grid-4,
+  .form-row-2 {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .preset-chips-row {
+    gap: 6px;
+  }
+
+  .chip-interactive {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
+
+  .form-actions-row .btn {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .modal-backdrop {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .modal-content-box {
+    max-width: 100%;
+    max-height: 92dvh;
+    padding: 18px 16px calc(18px + var(--safe-bottom));
+    border-radius: 18px 18px 0 0;
+  }
+
+  .modal-header-row {
+    margin-bottom: 14px;
+  }
+
+  .modal-header-row h3 {
+    font-size: 1.1rem;
+  }
+
+  .btn-close {
+    min-width: 42px;
+    min-height: 42px;
+    margin-right: -8px;
+  }
+
+  .modal-footer-row {
+    margin-top: 14px;
+    padding-top: 14px;
+  }
+
+  .modal-footer-row .btn {
+    flex: 1;
+    min-height: 46px;
+  }
 }
 </style>

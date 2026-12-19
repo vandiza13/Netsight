@@ -16,7 +16,7 @@
           <!-- User Info Summary -->
           <div class="glass-card panel">
             <div class="panel-header">
-              <h3 class="panel-title">👤 Informasi Akun</h3>
+              <h3 class="panel-title">Informasi Akun</h3>
             </div>
             <div class="info-content">
               <div class="info-item">
@@ -37,7 +37,7 @@
           <!-- Change Password -->
           <div class="glass-card panel">
             <div class="panel-header">
-              <h3 class="panel-title">🔒 Ganti Kata Sandi</h3>
+              <h3 class="panel-title">Ganti Kata Sandi</h3>
             </div>
             <form @submit.prevent="updatePassword" class="profile-form">
               <div class="form-group">
@@ -67,14 +67,14 @@
           <!-- Two-Factor Authentication (MFA/TOTP) -->
           <div class="glass-card panel">
             <div class="panel-header flex justify-between items-center">
-              <h3 class="panel-title">🛡️ Autentikasi Dua Faktor (MFA)</h3>
-              <span v-if="auth.user?.mfa_enabled" class="badge badge-success">✅ Aktif</span>
-              <span v-else class="badge badge-warning">❌ Belum Aktif</span>
+              <h3 class="panel-title">Autentikasi Dua Faktor (MFA)</h3>
+              <span v-if="auth.user?.mfa_enabled" class="badge badge-success">Aktif</span>
+              <span v-else class="badge badge-warning">Belum Aktif</span>
             </div>
 
             <div class="profile-form mt-2">
               <p class="text-sm text-gray-400 mb-4">
-                Tingkatkan keamanan akun Anda dengan mewajibkan kode 6 digit dari aplikasi authenticator (Google Authenticator, Authy, dll) setiap kali login.
+                Wajibkan kode 6 digit dari aplikasi authenticator setiap kali login.
               </p>
 
               <!-- IF TOTP NOT ACTIVE -->
@@ -84,20 +84,20 @@
                 <div v-if="showTotpSetup" class="totp-setup-area fade-in mt-4">
                   <div v-if="totpLoading" class="text-sm text-gray-400">Loading QR Code...</div>
                   <div v-else-if="totpData" class="flex flex-col gap-4">
-                    <div class="flex items-center gap-4 bg-black/30 p-4 rounded border border-gray-800">
-                      <div class="bg-white p-2 rounded">
+                    <div class="mfa-qr-row flex items-center gap-4 bg-black/30 p-4 rounded border border-gray-800">
+                      <div class="mfa-qr-box bg-white p-2 rounded">
                         <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(totpData.qr_code_url)}`" alt="QR Code" class="w-24 h-24" />
                       </div>
-                      <div>
+                      <div class="min-w-0">
                         <p class="text-sm text-gray-300 mb-1">Scan QR Code ini, atau masukkan kode rahasia berikut secara manual:</p>
-                        <code class="text-accent-cyan font-mono font-bold">{{ totpData.secret }}</code>
+                        <code class="text-accent-cyan font-mono font-bold break-all">{{ totpData.secret }}</code>
                       </div>
                     </div>
                     
-                    <form @submit.prevent="enableTotp" class="flex items-end gap-3 mt-2">
+                    <form @submit.prevent="enableTotp" class="mfa-enable-form flex items-end gap-3 mt-2">
                       <div class="form-group flex-1 mb-0">
                         <label>Masukkan Kode 6-Digit</label>
-                        <input v-model="totpCode" type="text" class="form-input font-mono tracking-widest" maxlength="6" required placeholder="000000" />
+                        <input v-model="totpCode" type="text" inputmode="numeric" autocomplete="one-time-code" class="form-input font-mono tracking-widest" maxlength="6" required placeholder="000000" />
                       </div>
                       <button type="submit" class="btn btn-success whitespace-nowrap" :disabled="totpSubmitting">
                         {{ totpSubmitting ? 'Verifikasi...' : 'Aktifkan MFA' }}
@@ -401,4 +401,78 @@ async function disableTotp() {
 .badge-info { background: rgba(59, 130, 246, 0.1); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.2); }
 
 .text-accent-cyan { color: var(--accent-cyan); }
+
+@media (max-width: 768px) {
+  .profile-page {
+    min-height: 100dvh;
+  }
+
+  .dashboard__content {
+    padding: 16px 12px;
+  }
+
+  .dashboard__welcome {
+    margin-bottom: 16px;
+  }
+
+  .dashboard__heading {
+    font-size: 1.3rem;
+  }
+
+  .profile-grid {
+    gap: 16px;
+  }
+
+  .panel {
+    padding: 18px 16px;
+  }
+
+  .info-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .info-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .info-value {
+    word-break: break-all;
+  }
+
+  .form-actions {
+    text-align: left;
+  }
+
+  .form-actions .btn,
+  .profile-form > div > .btn {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  .btn {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .mfa-qr-row {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .mfa-enable-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mfa-enable-form .btn {
+    width: 100%;
+  }
+}
 </style>

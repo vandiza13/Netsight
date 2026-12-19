@@ -4,7 +4,9 @@
       <div class="search-box">
         <span class="search-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;vertical-align:middle;margin-top:-2px;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
         <input 
-          type="text" 
+          type="search"
+          inputmode="search"
+          enterkeyhint="search"
           v-model="searchQuery" 
           @input="handleSearch" 
           class="search-input" 
@@ -16,7 +18,7 @@
       </button>
     </div>
 
-    <div class="table-wrapper">
+    <div class="table-wrapper desktop-only">
       <table class="history-table">
         <thead>
           <tr>
@@ -63,6 +65,53 @@
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Mobile Card View -->
+    <div class="mobile-card-list mobile-only">
+      <template v-if="loading">
+        <div v-for="n in 4" :key="'hsk-'+n" class="mobile-data-card">
+          <div class="skeleton-line" style="width: 55%; height: 18px;"></div>
+          <div class="skeleton-line" style="width: 100%; height: 14px;"></div>
+          <div class="skeleton-line" style="width: 100%; height: 38px;"></div>
+        </div>
+      </template>
+      <div v-else-if="history.length === 0" class="mobile-data-card empty-state">
+        No diagnostic history found.
+      </div>
+      <div v-else v-for="session in history" :key="'mh-'+session.id" class="mobile-data-card">
+        <div class="mobile-data-card__header">
+          <div style="min-width: 0;">
+            <div class="mobile-data-card__title col-username">{{ session.username }}</div>
+            <div class="mobile-data-card__sub">{{ formatDate(session.started_at) }}</div>
+          </div>
+          <span class="mobile-data-card__label" style="text-align: right;">{{ session.initiator?.name || 'System' }}</span>
+        </div>
+        <div class="mobile-data-card__grid">
+          <div class="mobile-data-card__field" style="grid-column: span 2;">
+            <span class="mobile-data-card__label">Peak Bandwidth</span>
+            <span class="mobile-data-card__value font-mono">
+              <span class="tx-rate">▼ {{ formatTraffic(session.peak_tx_bps) }}</span> /
+              <span class="rx-rate">▲ {{ formatTraffic(session.peak_rx_bps) }}</span>
+            </span>
+          </div>
+          <div class="mobile-data-card__field" style="grid-column: span 2;">
+            <span class="mobile-data-card__label">Conclusion</span>
+            <span class="mobile-data-card__value text-muted" style="white-space: normal;">
+              {{ session.diagnostic_conclusion || 'No conclusion recorded.' }}
+            </span>
+          </div>
+        </div>
+        <div class="mobile-data-card__actions">
+          <button class="btn-view" @click="$emit('view-report', session.id)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            View Chart
+          </button>
+          <button v-if="auth.isAdmin" class="btn-delete" style="flex: 0 0 48px;" @click="deleteHistory(session.id)" aria-label="Delete report">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+          </button>
+        </div>
+      </div>
     </div>
 
     <div class="pagination" v-if="pagination.lastPage > 1">
@@ -410,20 +459,33 @@ watch(() => props.routerId, () => {
   font-size: 0.75rem;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .history-filters {
     flex-direction: column;
     align-items: stretch;
-    gap: 12px;
+    gap: 10px;
   }
   .search-box {
     width: 100%;
   }
+  .search-input {
+    min-height: 44px;
+  }
   .btn-refresh {
     width: 100%;
+    min-height: 44px;
+    justify-content: center;
   }
-  .history-table {
-    min-width: 700px;
+  .pagination {
+    gap: 8px;
+  }
+  .page-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+  }
+  .page-info {
+    font-size: 0.78rem;
+    text-align: center;
   }
 }
 </style>

@@ -604,21 +604,15 @@ select {
 /* ═══════════════════════════════════════════════════════════════════
    ANDROID-FIRST MOBILE SYSTEM (≤ 768px)
    ═══════════════════════════════════════════════════════════════════ */
-.mobile-only {
-  display: none !important;
+@media (min-width: 769px) {
+  .mobile-only {
+    display: none !important;
+  }
 }
 
 @media (max-width: 768px) {
   .desktop-only {
     display: none !important;
-  }
-
-  .mobile-only {
-    display: block !important;
-  }
-
-  .mobile-only-flex {
-    display: flex !important;
   }
 
   /* 60fps scroll on mid-range Android GPUs: replace heavy backdrop blur with crisp semi-solid card surface */

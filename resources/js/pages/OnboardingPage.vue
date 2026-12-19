@@ -63,9 +63,9 @@
 
         <!-- Section 2: Setup MFA (Optional) -->
         <div class="onboarding-section mt-6">
-          <div class="flex justify-between items-center mb-4">
+          <div class="mfa-section-head">
             <h3 class="section-title"><span class="section-badge section-badge--optional">2</span> Setup MFA</h3>
-            <span class="text-xs text-gray-500 uppercase tracking-wider font-bold">Optional</span>
+            <span class="optional-tag">Optional</span>
           </div>
           
           <div v-if="loadingTotp" class="py-4 text-center text-sm text-gray-400">
@@ -74,16 +74,14 @@
           <div v-else-if="totpData" class="mt-2">
             <div class="totp-setup-box">
               <div class="qr-wrapper">
-                <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(totpData.qr_code_url)}`" alt="QR Code" class="w-full h-full" />
+                <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(totpData.qr_code_url)}`" alt="QR Code" class="qr-img" />
               </div>
               <div class="totp-instructions">
                 <p class="text-sm text-gray-300 mb-2">Scan with Google Authenticator, or use this setup key:</p>
-                <code class="manual-key" @click="copyToClipboard(totpData.secret)" title="Click to copy">
-                  {{ totpData.secret }}
-                  <Transition name="fade">
-                    <span v-if="copySuccess" class="copy-success">✓ Copied</span>
-                  </Transition>
-                </code>
+                <button type="button" class="manual-key" @click="copyToClipboard(totpData.secret)" title="Tap untuk salin">
+                  <span>{{ totpData.secret }}</span>
+                  <span v-if="copySuccess" class="copy-success">✓ Disalin</span>
+                </button>
               </div>
             </div>
 
@@ -208,13 +206,15 @@ async function handleSubmit() {
 /* Inherit base styles from login page but adjust width */
 .login-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   position: relative;
-  overflow: hidden;
-  padding: 24px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: calc(20px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
 }
 .login-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
 .login-bg__orb { position: absolute; border-radius: 50%; filter: blur(120px); opacity: 0.04; animation: orbFloat 30s ease-in-out infinite; }
@@ -243,6 +243,8 @@ async function handleSubmit() {
 .error-enter-from, .error-leave-to { opacity: 0; transform: translateY(-8px); }
 
 .section-title { font-size: 0.9rem; font-weight: 600; color: #fff; display: flex; align-items: center; gap: 8px; }
+.mfa-section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
+.optional-tag { font-size: 0.72rem; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; white-space: nowrap; }
 .section-badge { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-blue); color: #fff; font-size: 0.75rem; font-weight: bold; }
 .section-badge--optional { background: #4b5563; }
 .section-divider { border-color: rgba(255,255,255,0.05); margin: 24px 0; }
@@ -255,7 +257,7 @@ async function handleSubmit() {
 .input-wrapper--focus .input-icon { color: var(--accent-cyan); }
 .input-wrapper input { flex: 1; background: none; border: none; color: var(--text-primary); font-size: 0.9rem; height: 100%; outline: none; }
 .input-wrapper input::placeholder { color: var(--text-muted); }
-.input-toggle { display: flex; align-items: center; color: var(--text-muted); padding: 4px; transition: color var(--transition-fast); }
+.input-toggle { display: flex; align-items: center; justify-content: center; color: var(--text-muted); min-width: 40px; min-height: 40px; margin-right: -6px; padding: 4px; transition: color var(--transition-fast); }
 
 .totp-setup-box {
   display: flex;
@@ -277,11 +279,20 @@ async function handleSubmit() {
 .qr-wrapper {
   flex-shrink: 0;
   background: #fff;
-  padding: 0.5rem;
-  border-radius: 8px;
-  width: 100px;
-  height: 100px;
+  padding: 8px;
+  border-radius: 10px;
+  width: 112px;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+.qr-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 .totp-instructions {
   flex: 1;
@@ -293,9 +304,9 @@ async function handleSubmit() {
   }
 }
 
-.manual-key { display: inline-block; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(56, 189, 248, 0.3); padding: 0.4rem 0.8rem; border-radius: 6px; color: #38bdf8; font-family: monospace; font-size: 1rem; letter-spacing: 1px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; position: relative; }
+.manual-key { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; max-width: 100%; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(56, 189, 248, 0.3); padding: 0.55rem 0.9rem; border-radius: 8px; color: #38bdf8; font-family: monospace; font-size: 0.95rem; letter-spacing: 1px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; word-break: break-all; min-height: 44px; }
 .manual-key:hover { background: rgba(56, 189, 248, 0.1); border-color: rgba(56, 189, 248, 0.6); }
-.copy-success { color: #10b981; font-size: 0.75rem; margin-left: 8px; letter-spacing: normal; position: absolute; right: -70px; top: 8px; }
+.copy-success { color: #10b981; font-size: 0.75rem; letter-spacing: normal; font-family: var(--font-sans); }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.3s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
@@ -311,4 +322,32 @@ async function handleSubmit() {
 @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 480px) {
+  .onboarding-card {
+    padding: 24px 18px;
+  }
+
+  .totp-setup-box {
+    padding: 1rem;
+    gap: 1rem;
+  }
+
+  .qr-wrapper {
+    width: min(140px, 50vw);
+    height: min(140px, 50vw);
+  }
+
+  .input-wrapper {
+    height: 50px;
+  }
+
+  .input-wrapper input {
+    font-size: 1rem;
+  }
+
+  .login-btn {
+    min-height: 48px;
+  }
+}
 </style>

@@ -63,7 +63,7 @@
 
         <!-- Inline Feedback Banner -->
         <div v-if="batchError" class="batch-error-banner">
-          ⚠️ {{ batchError }}
+          {{ batchError }}
         </div>
 
         <!-- Task Items Breakdown -->
@@ -95,8 +95,7 @@
           </div>
 
           <div v-if="!batchData?.tasks || batchData.tasks.length === 0" class="empty-batch-tasks">
-            <div class="spinning-icon">⏳</div>
-            <p>Menyiapkan antrean tugas untuk perangkat...</p>
+            <p>Menyiapkan antrean tugas...</p>
           </div>
           <div v-else-if="filteredTasks.length === 0" class="empty-batch-tasks">
             <p>Tidak ada tugas dengan status filter ini.</p>
@@ -127,9 +126,9 @@
                     <span class="badge-subtle">{{ t.execution_type }}</span>
                   </td>
                   <td>
-                    <span v-if="t.status === 'success'" class="task-badge badge-success">✓ Berhasil</span>
-                    <span v-else-if="t.status === 'failed'" class="task-badge badge-failed">✗ Gagal</span>
-                    <span v-else class="task-badge badge-pending">⏳ Antrean</span>
+                    <span v-if="t.status === 'success'" class="task-badge badge-success">Berhasil</span>
+                    <span v-else-if="t.status === 'failed'" class="task-badge badge-failed">Gagal</span>
+                    <span v-else class="task-badge badge-pending">Antrean</span>
                   </td>
                   <td class="task-error-cell">
                     <span v-if="t.error_message" class="error-msg" :title="t.error_message">
@@ -150,13 +149,13 @@
       <!-- Footer -->
       <div class="batch-footer">
         <span class="footer-note" v-if="batchData?.status === 'running'">
-          ⚠️ Operasi diproses bertahap dengan Circuit Breaker &amp; Rate Limiting untuk melindungi server GenieACS.
+          Diproses bertahap agar beban GenieACS tetap stabil.
         </span>
         <span class="footer-note text-rose" v-else-if="batchData?.status === 'aborted' || batchData?.status === 'cancelled'">
-          🛑 {{ batchData?.abort_reason || 'Batch dihentikan sebelum seluruh target selesai.' }}
+          {{ batchData?.abort_reason || 'Batch dihentikan.' }}
         </span>
         <span class="footer-note text-emerald" v-else>
-          ✅ Seluruh perintah massal telah selesai dieksekusi.
+          Operasi massal selesai.
         </span>
         <div class="flex gap-2">
           <button
@@ -164,9 +163,9 @@
             class="btn btn-danger btn-sm"
             :disabled="isCancelling"
             @click="handleCancelBatch"
-            title="Hentikan antrean eksekusi sisa perangkat"
+            title="Hentikan sisa antrean"
           >
-            {{ isCancelling ? 'Menghentikan...' : '🛑 Hentikan Batch' }}
+            {{ isCancelling ? 'Menghentikan...' : 'Hentikan Batch' }}
           </button>
           <button
             class="btn btn-primary btn-sm"
@@ -184,6 +183,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useAcsStore } from '../stores/acsStore'
+import { useAndroidBack } from '../composables/useAndroidBack'
 import { useAuthStore } from '../stores/authStore'
 
 const props = defineProps({
@@ -202,6 +202,8 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'finished'])
+
+useAndroidBack(() => props.show, () => close())
 const store = useAcsStore()
 const auth = useAuthStore()
 
@@ -727,5 +729,46 @@ onUnmounted(() => {
 @keyframes slideDown {
   from { opacity: 0; transform: translateY(-20px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 768px) {
+  .batch-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .batch-modal {
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .batch-header {
+    padding: calc(12px + var(--safe-top)) 14px 12px;
+  }
+  .batch-body {
+    padding: 14px 12px;
+    overscroll-behavior: contain;
+  }
+  .batch-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .batch-task-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .batch-table {
+    min-width: 520px;
+  }
+  .batch-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px 14px calc(12px + var(--safe-bottom));
+  }
+  .batch-footer button {
+    min-height: 44px;
+    width: 100%;
+  }
 }
 </style>

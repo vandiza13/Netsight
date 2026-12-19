@@ -138,4 +138,43 @@ const cardStyle = computed(() => ({
   font-size: 0.75rem;
   color: var(--text-3);
 }
+
+@media (max-width: 768px) {
+  .stat-card {
+    padding: 14px 12px;
+  }
+
+  .stat-card:hover {
+    transform: none;
+    box-shadow: var(--card-shadow), var(--card-inset);
+  }
+
+  .stat-card__header {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .stat-card__icon :deep(svg) {
+    width: 16px;
+    height: 16px;
+  }
+
+  .stat-card__title {
+    font-size: 0.6875rem;
+    letter-spacing: 0.05em;
+    line-height: 1.2;
+  }
+
+  .stat-card__value {
+    font-size: 1.5rem;
+    line-height: 1.15;
+    word-break: break-word;
+  }
+
+  .stat-card__subtitle {
+    margin-top: 4px;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+  }
+}
 </style>

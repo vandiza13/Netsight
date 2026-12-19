@@ -13,7 +13,7 @@
               TR-069 <span class="dashboard__heading--accent">ACS Management</span>
             </h2>
             <p class="dashboard__heading-sub">
-              Monitoring telemetri &amp; konfigurasi jarak jauh modem pelanggan via Auto Configuration Server (GenieACS)
+              <span class="heading-sub-text">Monitoring dan konfigurasi ONT via TR-069 (GenieACS)</span>
               <span :class="['role-access-badge', auth.isAdmin ? 'role-admin' : (auth.isTier2 ? 'role-t2' : 'role-t1')]">
                 {{ auth.isAdmin ? 'Admin · Akses Penuh' : (auth.isTier2 ? 'NOC T2 · Operasional' : 'Teknisi T1 · Wi-Fi & Diagnostik') }}
               </span>
@@ -65,11 +65,11 @@
                 ({{ store.stats.unresolved_alerts }} total aktif)
               </span>
             </strong>
-            <p>Terdapat redaman kritis (&lt; -27 dBm atau &gt; -4 dBm), penurunan optik drastis, atau inform TR-069 macet. Tandai sudah dibaca agar banner tidak terus muncul.</p>
+            <p>Redaman kritis (&lt; -27 / &gt; -4 dBm) atau inform TR-069 terhenti.</p>
           </div>
           <div class="alert-banner-actions">
             <button class="btn btn-sm btn-outline-white" :disabled="isMarkingAllRead" @click.stop="handleMarkAllAlertsRead">
-              {{ isMarkingAllRead ? 'Menandai...' : '✓✓ Tandai Dibaca' }}
+              {{ isMarkingAllRead ? 'Menandai...' : 'Tandai Dibaca' }}
             </button>
             <button class="btn btn-sm btn-outline-white" @click.stop="isAnalyticsModalOpen = true">Lihat Rincian &rarr;</button>
           </div>
@@ -223,63 +223,77 @@
                   v-model="searchQuery"
                   @input="handleSearchInput"
                   @keyup.enter="handleSearch"
-                  type="text"
+                  type="search"
+                  inputmode="search"
+                  enterkeyhint="search"
                   placeholder="Cari SN, MAC, PPPoE, IP..."
                   class="input-modern search-input"
                 >
-                <button v-if="searchQuery" class="search-clear-btn" @click="clearSearch" title="Hapus pencarian">×</button>
+                <button v-if="searchQuery" class="search-clear-btn" @click="clearSearch" title="Hapus pencarian" aria-label="Hapus pencarian">×</button>
               </div>
               <button class="btn btn-secondary btn-sm" @click="handleSearch" title="Cari sekarang">Cari</button>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm acs-mobile-filter-btn"
+                :class="{ active: mobileFiltersOpen || isFiltered }"
+                @click="mobileFiltersOpen = !mobileFiltersOpen"
+                aria-label="Toggle filter lanjutan"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                <span>Filter</span>
+              </button>
             </div>
 
-            <!-- Status Dropdown -->
-            <div class="filter-select-wrap">
-              <select v-model="activeStatusFilter" @change="handleFilterChange" class="select-modern">
-                <option value="all">Semua Status</option>
-                <option value="online">Online</option>
-                <option value="offline">Offline</option>
-                <option value="critical_rx">Redaman Kritis (&lt; -27 / &gt; -4 dBm)</option>
-                <option value="warning_rx">Redaman Peringatan (-25..-27 / -8..-4 dBm)</option>
-                <option value="good_rx">Redaman Bagus (-8 s/d -25 dBm)</option>
-                <option value="unlinked">Tanpa Akun PPPoE</option>
-                <option value="stale">Stale (Tidak Melapor &gt; 24 Jam)</option>
-                <option value="new_ont">ONT Baru (24 Jam Terakhir)</option>
-                <option value="unprovisioned">Belum Provisioning</option>
-                <option value="provisioned">Sudah Provisioning</option>
-              </select>
-            </div>
+            <div class="acs-filter-dropdowns" :class="{ 'acs-filter-dropdowns--open': mobileFiltersOpen }">
+              <!-- Status Dropdown -->
+              <div class="filter-select-wrap">
+                <select v-model="activeStatusFilter" @change="handleFilterChange" class="select-modern">
+                  <option value="all">Semua Status</option>
+                  <option value="online">Online</option>
+                  <option value="offline">Offline</option>
+                  <option value="critical_rx">Redaman Kritis (&lt; -27 / &gt; -4 dBm)</option>
+                  <option value="warning_rx">Redaman Peringatan (-25..-27 / -8..-4 dBm)</option>
+                  <option value="good_rx">Redaman Bagus (-8 s/d -25 dBm)</option>
+                  <option value="unlinked">Tanpa Akun PPPoE</option>
+                  <option value="stale">Stale (Tidak Melapor &gt; 24 Jam)</option>
+                  <option value="new_ont">ONT Baru (24 Jam Terakhir)</option>
+                  <option value="unprovisioned">Belum Provisioning</option>
+                  <option value="provisioned">Sudah Provisioning</option>
+                </select>
+              </div>
 
-            <!-- Area Dropdown -->
-            <div class="filter-select-wrap">
-              <select v-model="activeAreaFilter" @change="handleFilterChange" class="select-modern">
-                <option value="all">Semua Wilayah</option>
-                <option value="__none__">Belum Terpetakan</option>
-                <option v-for="a in areaList" :key="a.name" :value="a.name">
-                  {{ a.name }} ({{ a.count }})
-                </option>
-              </select>
-            </div>
+              <!-- Area Dropdown -->
+              <div class="filter-select-wrap">
+                <select v-model="activeAreaFilter" @change="handleFilterChange" class="select-modern">
+                  <option value="all">Semua Wilayah</option>
+                  <option value="__none__">Belum Terpetakan</option>
+                  <option v-for="a in areaList" :key="a.name" :value="a.name">
+                    {{ a.name }} ({{ a.count }})
+                  </option>
+                </select>
+              </div>
 
-            <!-- Vendor Dropdown -->
-            <div class="filter-select-wrap">
-              <select v-model="activeVendorFilter" @change="handleFilterChange" class="select-modern">
-                <option value="all">Semua Vendor</option>
-                <option v-for="v in vendorList" :key="v.name" :value="v.name">
-                  {{ v.name }} ({{ v.count }})
-                </option>
-              </select>
-            </div>
+              <!-- Vendor Dropdown -->
+              <div class="filter-select-wrap">
+                <select v-model="activeVendorFilter" @change="handleFilterChange" class="select-modern">
+                  <option value="all">Semua Vendor</option>
+                  <option v-for="v in vendorList" :key="v.name" :value="v.name">
+                    {{ v.name }} ({{ v.count }})
+                  </option>
+                </select>
+              </div>
 
-            <!-- Reset Filters -->
-            <button
-              v-if="isFiltered"
-              class="btn btn-outline btn-sm reset-filter-btn"
-              @click="resetAllFilters"
-              title="Reset semua filter ke default"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
-              Reset Filter
-            </button>
+              <!-- Reset Filters -->
+              <button
+                v-if="isFiltered"
+                class="btn btn-outline btn-sm reset-filter-btn"
+                @click="resetAllFilters"
+                title="Reset semua filter ke default"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+                Reset Filter
+              </button>
+            </div>
           </div>
 
           <div class="filter-bar-right">
@@ -300,7 +314,7 @@
         <!-- Main Table Section -->
         <section class="stagger">
           <div class="premium-card panel-full">
-            <div class="table-container custom-scrollbar">
+            <div class="table-container custom-scrollbar desktop-only">
               <table class="premium-table">
                 <thead>
                   <tr>
@@ -321,7 +335,6 @@
                   <tr v-if="store.loading && store.devices.length === 0">
                     <td :colspan="auth.isAdmin ? 8 : 7" class="loading-state">
                       <div class="loading-state-content">
-                        <span class="spinning">🔄</span>
                         <p>Memuat data perangkat TR-069...</p>
                       </div>
                     </td>
@@ -331,10 +344,9 @@
                   <tr v-else-if="store.devices.length === 0">
                     <td :colspan="auth.isAdmin ? 8 : 7" class="empty-state">
                       <div class="empty-state-content">
-                        <div class="empty-state-icon">📡</div>
-                        <h4>Tidak Ada Perangkat yang Cocok</h4>
-                        <p v-if="isFiltered">Coba sesuaikan filter pencarian atau klik Reset Filter.</p>
-                        <p v-else>Belum ada perangkat ACS yang terhubung atau tersinkronkan dari GenieACS.</p>
+                        <h4>Tidak Ada Perangkat</h4>
+                        <p v-if="isFiltered">Sesuaikan filter pencarian atau klik Reset Filter.</p>
+                        <p v-else>Belum ada perangkat tersinkron dari GenieACS.</p>
                         <button v-if="isFiltered" class="btn btn-secondary btn-sm mt-3" @click="resetAllFilters">Reset Filter</button>
                         <button v-else-if="auth.isTier2" class="btn btn-primary btn-sm mt-3" @click="handleManualSync">Sinkronkan dari GenieACS</button>
                       </div>
@@ -402,13 +414,13 @@
                         <!-- Area Tag & Provision Badge -->
                         <div class="device-meta-pills">
                           <span v-if="device.area_tag" class="pill-area" :title="'Wilayah: ' + device.area_tag">
-                            📍 {{ device.area_tag }}
+                            {{ device.area_tag }}
                           </span>
                           <span v-if="device.provisioned_at" class="pill-prov" :title="'Diprovisioning: ' + formatRelativeTime(device.provisioned_at)">
-                            ⚡ {{ device.profile?.name || 'Provisioned' }}
+                            {{ device.profile?.name || 'Provisioned' }}
                           </span>
                           <span v-else class="pill-unprov" title="Belum diprovisioning">
-                            ⏳ Belum Provision
+                            Belum Provision
                           </span>
                         </div>
                       </div>
@@ -528,6 +540,128 @@
               </table>
             </div>
 
+            <!-- Mobile Modem Card View (Android-first) -->
+            <div class="acs-mobile-list mobile-only">
+              <div v-if="store.loading && store.devices.length === 0" class="loading-state">
+                <div class="loading-state-content">
+                  <p>Memuat data perangkat TR-069...</p>
+                </div>
+              </div>
+
+              <div v-else-if="store.devices.length === 0" class="empty-state">
+                <div class="empty-state-content">
+                  <h4>Tidak Ada Perangkat</h4>
+                  <p v-if="isFiltered">Sesuaikan filter pencarian atau klik Reset Filter.</p>
+                  <p v-else>Belum ada perangkat tersinkron dari GenieACS.</p>
+                  <button v-if="isFiltered" class="btn btn-secondary btn-sm mt-3" @click="resetAllFilters">Reset Filter</button>
+                  <button v-else-if="auth.isTier2" class="btn btn-primary btn-sm mt-3" @click="handleManualSync">Sinkronkan dari GenieACS</button>
+                </div>
+              </div>
+
+              <div v-else class="mobile-card-list">
+                <div
+                  v-for="device in store.devices"
+                  :key="'macs-'+device.id"
+                  class="mobile-data-card acs-mcard"
+                  :class="{ 'acs-mcard--selected': selectedDevices.includes(device.id) }"
+                  @click="openModal(device)"
+                >
+                  <div class="mobile-data-card__header">
+                    <div class="acs-mcard__lead">
+                      <input
+                        v-if="auth.isAdmin"
+                        type="checkbox"
+                        :value="device.id"
+                        v-model="selectedDevices"
+                        class="checkbox-glass acs-mcard__check"
+                        @click.stop
+                      >
+                      <div style="min-width: 0;">
+                        <div class="acs-mcard__sn-row">
+                          <span :class="['status-glow', device.status === 'online' ? 'online' : 'offline']"></span>
+                          <span class="mobile-data-card__title sn-text">{{ device.serial_number || 'Unknown SN' }}</span>
+                          <button
+                            v-if="device.serial_number"
+                            class="btn-copy-mobile"
+                            @click.stop="copyText(device.serial_number, 'Serial Number')"
+                            aria-label="Salin Serial Number"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                          </button>
+                        </div>
+                        <div class="vendor-model-tag" style="margin-top: 2px;">
+                          <span class="vendor-name">{{ device.vendor || 'Generic' }}</span>
+                          <span class="separator">/</span>
+                          <span class="model-name">{{ device.model || 'ONT' }}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div :class="['dbm-pill', getDbmClass(device.rx_power_dbm)]" style="flex-shrink: 0;">
+                      <span class="dbm-val">{{ device.rx_power_dbm !== null ? device.rx_power_dbm + ' dBm' : 'N/A' }}</span>
+                    </div>
+                  </div>
+
+                  <div class="device-meta-pills">
+                    <span v-if="device.area_tag" class="pill-area">{{ device.area_tag }}</span>
+                    <span v-if="device.provisioned_at" class="pill-prov">{{ device.profile?.name || 'Provisioned' }}</span>
+                    <span v-else class="pill-unprov">Belum Provision</span>
+                  </div>
+
+                  <div class="mobile-data-card__grid">
+                    <div class="mobile-data-card__field">
+                      <span class="mobile-data-card__label">PPPoE</span>
+                      <span class="mobile-data-card__value">
+                        <span v-if="device.pppoe_username" class="pppoe-badge">{{ device.pppoe_username }}</span>
+                        <span v-else class="unlinked-badge"><span class="dot-warn">●</span> Unlinked</span>
+                      </span>
+                    </div>
+                    <div class="mobile-data-card__field">
+                      <span class="mobile-data-card__label">Wi-Fi SSID</span>
+                      <span class="mobile-data-card__value">
+                        {{ device.wifi_ssid || 'Tersembunyi' }}
+                      </span>
+                    </div>
+                    <div class="mobile-data-card__field">
+                      <span class="mobile-data-card__label">IP Address</span>
+                      <span class="mobile-data-card__value ip-code">{{ device.ip_address || '0.0.0.0' }}</span>
+                    </div>
+                    <div class="mobile-data-card__field">
+                      <span class="mobile-data-card__label">Last Inform</span>
+                      <span :class="['mobile-data-card__value', 'inform-text', getInformClass(device.last_inform_at)]">
+                        {{ formatRelativeTime(device.last_inform_at) }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="mobile-data-card__actions" @click.stop>
+                    <button class="btn btn-primary btn-sm" @click="openModal(device)">
+                      Kelola Modem
+                    </button>
+                    <button class="btn btn-secondary btn-sm" @click="refreshParams(device.id)">
+                      Sync
+                    </button>
+                    <button
+                      v-if="auth.isTier2 && !device.provisioned_at"
+                      class="btn btn-outline btn-sm"
+                      @click="openQuickProvision(device)"
+                    >
+                      Provision
+                    </button>
+                    <button
+                      v-if="auth.isAdmin"
+                      class="btn btn-danger-outline btn-sm"
+                      style="flex: 0 0 44px;"
+                      @click="deleteDeviceConfirm(device)"
+                      aria-label="Hapus Modem"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <!-- Pagination Bar -->
             <div class="pagination-bar">
               <span class="pagination-info">
@@ -594,22 +728,22 @@
 
           <div class="bulk-actions">
             <button class="btn btn-secondary btn-sm" @click="handleBulkAction('refresh')" title="Tarik parameter terbaru dari perangkat terpilih">
-              🔄 Sync
+              Sync
             </button>
             <button class="btn btn-info-outline btn-sm" @click="openBulkPrompt('apply_profile')" title="Terapkan profil provisioning TR-069 massal">
-              📑 Terapkan Profil
+              Terapkan Profil
             </button>
             <button class="btn btn-info-outline btn-sm" @click="openBulkPrompt('set_admin_password')" title="Ubah kata sandi web admin modem massal">
-              🔒 Ganti Sandi Admin
+              Ganti Sandi Admin
             </button>
             <button class="btn btn-info-outline btn-sm" @click="openBulkPrompt('set_inform_interval')" title="Ubah interval inform CWMP berkala">
-              ⏱️ Atur Inform
+              Atur Inform
             </button>
             <button class="btn btn-danger-outline btn-sm" @click="handleBulkAction('reboot')" title="Reboot perangkat terpilih">
-              ⚡ Reboot Massal
+              Reboot Massal
             </button>
             <button class="btn btn-danger btn-sm" @click="handleBulkAction('factory_reset')" title="Reset ke setelan pabrik">
-              ⚠️ Factory Reset
+              Factory Reset
             </button>
             <button class="btn btn-outline btn-sm" @click="cancelBulkSelection">Batal</button>
           </div>
@@ -699,7 +833,7 @@
         <div v-if="quickProvisionModal.open" class="prompt-overlay" @click.self="quickProvisionModal.open = false">
           <div class="prompt-modal slide-in-down">
             <div class="prompt-header">
-              <h4>⚡ Provisioning Cepat: {{ quickProvisionModal.device?.serial_number }}</h4>
+              <h4>Provisioning Cepat: {{ quickProvisionModal.device?.serial_number }}</h4>
               <button class="close-btn" @click="quickProvisionModal.open = false">×</button>
             </div>
             <div class="prompt-body">
@@ -756,10 +890,12 @@ import AcsBatchModal from '../components/AcsBatchModal.vue'
 import AcsAlertSettingsModal from '../components/AcsAlertSettingsModal.vue'
 import AcsAnalyticsModal from '../components/AcsAnalyticsModal.vue'
 import AcsConfirmDangerModal from '../components/AcsConfirmDangerModal.vue'
+import { useAndroidBack } from '../composables/useAndroidBack'
 
 const store = useAcsStore()
 const auth = useAuthStore()
 const sidebarOpen = ref(false)
+const mobileFiltersOpen = ref(false)
 const searchQuery = ref('')
 const activeStatusFilter = ref('all')
 const activeVendorFilter = ref('all')
@@ -812,6 +948,14 @@ const quickProvisionModal = reactive({
   open: false,
   device: null as any,
   selectedProfileId: null as number | null
+})
+
+useAndroidBack(() => bulkPromptModal.open, () => {
+  bulkPromptModal.open = false
+})
+
+useAndroidBack(() => quickProvisionModal.open, () => {
+  quickProvisionModal.open = false
 })
 
 // Check if any filter is active
@@ -1038,15 +1182,15 @@ const openBulkPrompt = (action: string) => {
   const targetCount = selectAllMatching.value ? store.pagination.total : selectedDevices.value.length
 
   if (action === 'set_admin_password') {
-    bulkPromptModal.title = '🔒 Ganti Sandi Web Admin Massal'
-    bulkPromptModal.desc = `Masukkan kata sandi baru untuk ${targetCount} modem terpilih:`
+    bulkPromptModal.title = 'Ganti Sandi Web Admin Massal'
+    bulkPromptModal.desc = `Sandi baru untuk ${targetCount} modem terpilih:`
   } else if (action === 'set_inform_interval') {
-    bulkPromptModal.title = '⏱️ Atur Interval Inform CWMP'
-    bulkPromptModal.desc = `Atur interval lapor berkala untuk ${targetCount} modem (dalam detik):`
+    bulkPromptModal.title = 'Atur Interval Inform CWMP'
+    bulkPromptModal.desc = `Interval lapor berkala untuk ${targetCount} modem (detik):`
     bulkPromptModal.inputValue = 300
   } else if (action === 'apply_profile') {
-    bulkPromptModal.title = '📑 Terapkan Profil Provisioning'
-    bulkPromptModal.desc = `Pilih profil yang akan dipush ke ${targetCount} modem terpilih:`
+    bulkPromptModal.title = 'Terapkan Profil Provisioning'
+    bulkPromptModal.desc = `Pilih profil untuk ${targetCount} modem terpilih:`
   }
 
   bulkPromptModal.open = true
@@ -2251,6 +2395,17 @@ onUnmounted(() => {
 }
 
 /* Responsive */
+.acs-mobile-filter-btn {
+  display: none;
+}
+
+.acs-filter-dropdowns {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 1440px) {
   .analytics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
@@ -2258,10 +2413,216 @@ onUnmounted(() => {
   .analytics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 768px) {
-  .dashboard__content { padding: 16px; }
-  .analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filter-bar-card { flex-direction: column; align-items: stretch; }
-  .filter-bar-left { flex-direction: column; align-items: stretch; }
-  .search-group { max-width: none; min-width: auto; }
+  .dashboard { min-height: 100dvh; }
+  .dashboard__content { padding: 14px 12px; }
+  .flex-header { flex-direction: column; align-items: stretch; gap: 12px; }
+  .flex-header > div { min-width: 0; max-width: 100%; }
+  .dashboard__heading { font-size: 1.3rem; }
+  .dashboard__heading-sub {
+    font-size: 0.8rem;
+    line-height: 1.45;
+    gap: 6px;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .heading-sub-text {
+    display: block;
+    width: 100%;
+    white-space: normal;
+    word-break: break-word;
+  }
+  .header-action-buttons {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .header-action-buttons::-webkit-scrollbar {
+    display: none;
+  }
+  .header-action-buttons .btn {
+    flex-shrink: 0;
+    min-height: 42px;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+  }
+  .alert-box {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .alert-banner-actions {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+  }
+  .alert-banner-actions .btn {
+    flex: 1;
+    min-height: 40px;
+  }
+  /* Horizontal snap strip for 7 KPI filters so device cards sit above the fold */
+  .analytics-grid {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 10px;
+    padding-top: 10px;
+    padding-bottom: 6px;
+    margin-top: -6px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .analytics-grid::-webkit-scrollbar {
+    display: none;
+  }
+  .analytics-grid .stat-card {
+    flex: 0 0 148px;
+    scroll-snap-align: start;
+    padding: 12px 10px;
+  }
+  .filter-bar-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .filter-bar-left {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .search-group {
+    max-width: none;
+    min-width: auto;
+    gap: 6px;
+  }
+  .acs-mobile-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 42px;
+    padding: 0 10px;
+    flex-shrink: 0;
+  }
+  .acs-mobile-filter-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-dim);
+  }
+  .acs-filter-dropdowns {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .acs-filter-dropdowns--open {
+    display: flex;
+  }
+  .filter-select-wrap,
+  .select-modern {
+    width: 100%;
+    min-height: 44px;
+  }
+  .filter-bar-right {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .panel-full {
+    padding: 12px;
+  }
+  .acs-mobile-list {
+    padding: 2px 0 8px;
+  }
+  .acs-mcard--selected {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+  }
+  .acs-mcard__lead {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+  }
+  .acs-mcard__check {
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    flex-shrink: 0;
+  }
+  .acs-mcard__sn-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .btn-copy-mobile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    color: var(--text-3);
+    background: var(--surface-2);
+    flex-shrink: 0;
+  }
+  .pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    text-align: center;
+    padding: 12px 4px 4px;
+  }
+  .pagination-actions {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pagination-actions .btn {
+    min-height: 42px;
+    min-width: 42px;
+  }
+  .bulk-action-bar {
+    left: 10px;
+    right: 10px;
+    transform: none;
+    bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 8px);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+    width: auto;
+    max-width: none;
+  }
+  .bulk-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+  .bulk-actions .btn {
+    flex-shrink: 0;
+    min-height: 40px;
+  }
+  .prompt-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .prompt-modal {
+    max-width: 100%;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: var(--safe-bottom);
+  }
+  .prompt-footer .btn {
+    flex: 1;
+    min-height: 44px;
+  }
 }
 </style>

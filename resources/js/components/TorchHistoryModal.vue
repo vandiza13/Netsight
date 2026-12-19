@@ -45,7 +45,9 @@
             </div>
 
             <div class="diagnostic-card diag-info">
-              <span class="diagnostic-icon">ℹ️</span>
+              <span class="diagnostic-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+              </span>
               <div>
                 <h6>Diagnostic Conclusion</h6>
                 <p>{{ sessionData.diagnostic_conclusion || 'No conclusion recorded.' }}</p>
@@ -180,14 +182,18 @@
 import { ref, onMounted, computed } from 'vue'
 import api from '../utils/api'
 import LiveTrafficChart from './LiveTrafficChart.vue'
+import { useAndroidBack } from '../composables/useAndroidBack'
 
 const props = defineProps<{
   sessionId: number
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'close'): void
 }>()
+
+const modalOpen = ref(true)
+useAndroidBack(modalOpen, () => emit('close'))
 
 const sessionData = ref<any>(null)
 const loading = ref(true)
@@ -728,7 +734,40 @@ onMounted(() => {
 
 /* Responsive */
 @media (max-width: 768px) {
-  .report-summary, .report-details-bottom {
+  .modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .modal-card {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .modal-header {
+    padding: calc(12px + var(--safe-top)) 14px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .modal-title {
+    font-size: 1rem;
+  }
+  .btn-print,
+  .btn-close {
+    min-height: 42px;
+    min-width: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-body {
+    padding: 14px 12px calc(20px + var(--safe-bottom));
+    overscroll-behavior: contain;
+  }
+  .report-summary,
+  .report-details-bottom,
+  .summary-details {
     grid-template-columns: 1fr;
   }
 }

@@ -165,7 +165,7 @@
           <div class="glass-card mb-4">
             <div class="flex-between align-center">
               <h4 class="card-title mb-0">Tag Wilayah / ODP</h4>
-              <span v-if="!auth.isTier2" class="rbac-lock-note">🔒 Khusus NOC Tier 2+</span>
+              <span v-if="!auth.isTier2" class="rbac-lock-note">Khusus NOC Tier 2+</span>
             </div>
             <form @submit.prevent="saveAreaTag" class="flex gap-2 mt-3">
               <input
@@ -187,8 +187,8 @@
           <!-- PPPoE Form -->
           <div class="glass-card mb-4">
             <div class="flex-between align-center">
-              <h4 class="card-title mb-0">Konfigurasi Akun PPPoE Pelanggan</h4>
-              <span v-if="!auth.isTier2" class="rbac-lock-note">🔒 Khusus NOC Tier 2+</span>
+              <h4 class="card-title mb-0">Akun PPPoE</h4>
+              <span v-if="!auth.isTier2" class="rbac-lock-note">Khusus NOC Tier 2+</span>
             </div>
             <form @submit.prevent="savePppoe" class="form-stack mt-3">
               <div class="form-group">
@@ -219,7 +219,7 @@
           <div class="glass-card action-card">
             <div class="flex-between align-center">
               <h4 class="card-title mb-0">Aksi Remote Perangkat</h4>
-              <span v-if="!auth.isTier2" class="rbac-lock-note">🔒 Aksi Memutus Layanan Terkunci</span>
+              <span v-if="!auth.isTier2" class="rbac-lock-note">Terkunci (Tier 2+)</span>
             </div>
             <div class="flex gap-2 mt-3">
               <button
@@ -246,7 +246,7 @@
                 class="btn btn-danger flex-1 opacity-50"
                 title="Hanya Administrator yang berhak melakukan Factory Reset"
               >
-                🔒 Factory Reset (ADMIN)
+                Factory Reset (ADMIN)
               </button>
             </div>
           </div>
@@ -681,18 +681,16 @@
           </div>
 
           <div v-if="isLoadingCorrelation" class="loading-state text-center py-5">
-            <span class="spinning text-2xl">🔄</span>
-            <p class="text-xs text-muted mt-2">Menganalisis korelasi lintas modul...</p>
+            <p class="text-xs text-muted mt-2">Memuat korelasi OLT &amp; MikroTik...</p>
           </div>
 
           <div v-else class="correlation-grid">
             <!-- 1. OLT PON Correlation Card -->
             <div class="glass-card mb-3">
               <div class="flex align-center gap-2 mb-3">
-                <span class="text-lg">📡</span>
                 <div>
-                  <h5 class="text-sm font-bold text-white mb-0">Infrastruktur OLT PON</h5>
-                  <span class="text-xs text-muted">Data fisik optik dari SFP OLT</span>
+                  <h5 class="text-sm font-bold text-white mb-0">OLT PON</h5>
+                  <span class="text-xs text-muted">Data optik dari port SFP OLT</span>
                 </div>
               </div>
 
@@ -732,10 +730,9 @@
             <!-- 2. MikroTik PPPoE Session Card -->
             <div class="glass-card mb-3">
               <div class="flex align-center gap-2 mb-3">
-                <span class="text-lg">🌐</span>
                 <div>
-                  <h5 class="text-sm font-bold text-white mb-0">Sesi Pelanggan MikroTik</h5>
-                  <span class="text-xs text-muted">Status sesi PPPoE dan router edge gateway</span>
+                  <h5 class="text-sm font-bold text-white mb-0">Sesi PPPoE MikroTik</h5>
+                  <span class="text-xs text-muted">Status sesi dan router edge</span>
                 </div>
               </div>
 
@@ -889,6 +886,7 @@ import QRCode from 'qrcode'
 import { useAcsStore } from '../stores/acsStore'
 import { useToastStore } from '../stores/toastStore'
 import { useAuthStore } from '../stores/authStore'
+import { useAndroidBack } from '../composables/useAndroidBack'
 import AcsConfirmDangerModal from './AcsConfirmDangerModal.vue'
 
 const toastStore = useToastStore()
@@ -907,6 +905,8 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'updated'])
+
+useAndroidBack(() => props.show, () => close())
 
 // Navigation
 const activeTab = ref('config')
@@ -1893,4 +1893,61 @@ const close = () => {
 @keyframes spin { to { transform: rotate(360deg); } }
 .fade-in { animation: fadeIn 0.25s ease-out forwards; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 768px) {
+  .drawer-overlay {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .drawer-container {
+    max-width: 100%;
+    height: 100dvh;
+    border-left: none;
+  }
+  .drawer-header {
+    padding: calc(12px + var(--safe-top)) 14px 12px;
+  }
+  .drawer-title {
+    font-size: 1rem;
+  }
+  .drawer-close-btn {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: -8px;
+  }
+  .drawer-body {
+    padding: 14px 12px calc(24px + var(--safe-bottom));
+    overscroll-behavior: contain;
+  }
+  .drawer-tabs {
+    padding: 4px;
+    gap: 4px;
+    margin-bottom: 14px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tab-btn {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 8px 12px;
+  }
+  .info-grid,
+  .grid-2-col,
+  .grid-3-col {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .btn {
+    min-height: 44px;
+  }
+  .qr-modal-overlay {
+    padding: 12px;
+  }
+  .qr-image {
+    width: min(210px, 62vw);
+    height: min(210px, 62vw);
+  }
+}
 </style>

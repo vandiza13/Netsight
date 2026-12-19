@@ -12,7 +12,7 @@
             Welcome back, <span class="dashboard__heading--accent">{{ auth.user?.name || 'Operator' }}</span>
           </h2>
           <p class="dashboard__heading-sub">
-            Network Operations Center — real-time overview
+            Ringkasan operasional jaringan real-time
           </p>
         </section>
 
@@ -442,12 +442,25 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 768px) {
+  .dashboard {
+    min-height: 100dvh;
+  }
   .dashboard__content {
-    padding: 16px 12px;
+    padding: 14px 12px;
   }
   .dashboard__stats {
-    grid-template-columns: 1fr;
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .dashboard__layout {
+    gap: 16px;
+  }
+  .table-panel,
+  .feed-panel,
+  .torch-panel {
+    padding: 14px 12px;
+    min-height: auto;
   }
   .dashboard__panels {
     grid-template-columns: 1fr;
@@ -455,13 +468,13 @@ onBeforeUnmount(() => {
   }
   .dashboard__panel {
     min-height: auto;
-    padding: 16px;
+    padding: 14px;
   }
   .dashboard__heading {
     font-size: 1.25rem;
   }
   .dashboard__welcome {
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
   .dashboard__panel-header-tabs {
     gap: 8px;
@@ -470,7 +483,8 @@ onBeforeUnmount(() => {
   }
   .panel-tab-btn {
     font-size: 0.85rem;
-    padding: 6px 8px;
+    padding: 8px 10px;
+    min-height: 44px;
     white-space: nowrap;
   }
 }

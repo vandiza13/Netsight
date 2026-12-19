@@ -759,4 +759,76 @@ onUnmounted(() => {
   font-family: var(--font-mono);
   margin-top: 0.1rem;
 }
+
+@media (max-width: 768px) {
+  .charts-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .chart-card {
+    padding: 14px 12px;
+    gap: 12px;
+  }
+
+  .chart-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .router-name {
+    font-size: 1rem;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .interface-badge {
+    max-width: 100%;
+  }
+
+  .current-speed {
+    justify-content: space-around;
+    width: 100%;
+    padding: 8px 10px;
+  }
+
+  .speed-rx,
+  .speed-tx {
+    align-items: center;
+    flex: 1;
+  }
+
+  .value {
+    font-size: 1rem;
+  }
+
+  .chart-body {
+    height: 185px;
+  }
+
+  .historical-stats {
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .stat-divider {
+    width: 100%;
+    height: 1px;
+  }
+
+  .volume-col {
+    align-items: flex-start;
+  }
+
+  .volume-details {
+    flex-wrap: wrap;
+  }
+}
 </style>

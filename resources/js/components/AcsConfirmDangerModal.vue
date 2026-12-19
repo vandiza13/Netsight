@@ -13,7 +13,7 @@
           </div>
           <div>
             <h3 class="danger-title">{{ title }}</h3>
-            <span class="danger-subtitle">Tindakan Destruktif &mdash; Memerlukan Konfirmasi Keamanan (Admin)</span>
+            <span class="danger-subtitle">Aksi permanen (khusus Admin)</span>
           </div>
         </div>
         <button type="button" class="danger-close-btn" @click="close" :disabled="loading" title="Batal">
@@ -78,6 +78,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { useAndroidBack } from '../composables/useAndroidBack'
 
 const props = defineProps({
   show: {
@@ -119,6 +120,10 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'confirm'])
+
+useAndroidBack(() => props.show, () => {
+  if (!props.loading) emit('close')
+})
 
 const typedValue = ref('')
 
@@ -330,5 +335,44 @@ watch(() => props.show, (newVal) => {
 
 .font-mono {
   font-family: monospace;
+}
+
+@media (max-width: 768px) {
+  .danger-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .danger-modal {
+    max-width: 100%;
+    border-radius: 18px 18px 0 0;
+    border-bottom: none;
+    padding-bottom: var(--safe-bottom);
+  }
+  .danger-header {
+    padding: 14px 16px;
+  }
+  .danger-close-btn {
+    width: 42px;
+    height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: -8px;
+  }
+  .danger-body {
+    padding: 14px 16px;
+  }
+  .expected-token-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .danger-footer {
+    flex-direction: column-reverse;
+  }
+  .danger-footer button {
+    width: 100%;
+    min-height: 46px;
+  }
 }
 </style>

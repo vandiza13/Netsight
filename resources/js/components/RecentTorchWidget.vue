@@ -197,4 +197,26 @@ function formatTimeAgo(dateString: string) {
   padding: 20px 0;
   text-align: center;
 }
+
+@media (max-width: 640px) {
+  .widget-item {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .item-info {
+    min-width: 0;
+  }
+
+  .item-target .username {
+    word-break: break-all;
+  }
+
+  .item-peak {
+    width: 100%;
+    text-align: center;
+    padding: 5px 8px;
+  }
+}
 </style>

@@ -234,11 +234,11 @@ function formatTimeAgo(dateString: string | null) {
 }
 
 .btn-refresh {
-  background: #1e293b;
-  border: 1px solid #334155;
-  color: #94a3b8;
-  width: 32px;
-  height: 32px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  width: 34px;
+  height: 34px;
   border-radius: 6px;
   display: flex;
   align-items: center;
@@ -247,8 +247,8 @@ function formatTimeAgo(dateString: string | null) {
   transition: all 0.2s ease;
 }
 .btn-refresh:hover {
-  background: #334155;
-  color: #f8fafc;
+  background: var(--surface-3);
+  color: var(--text-1);
 }
 .refresh-icon { width: 14px; height: 14px; }
 .spinning { animation: spin 1s linear infinite; }
@@ -583,5 +583,55 @@ function formatTimeAgo(dateString: string | null) {
   0% { opacity: 0.6; }
   50% { opacity: 0.3; }
   100% { opacity: 0.6; }
+}
+
+@media (max-width: 768px) {
+  .cards-grid,
+  .skeleton-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .router-card:hover {
+    transform: none;
+  }
+
+  .card-header {
+    padding: 14px;
+    gap: 8px;
+  }
+
+  .card-body {
+    padding: 14px;
+  }
+
+  .telemetry-grid {
+    gap: 8px;
+  }
+
+  .telemetry-card {
+    padding: 10px 8px;
+  }
+
+  .telemetry-value {
+    font-size: 0.85rem;
+  }
+
+  .card-footer {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .btn-inspect {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .telemetry-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

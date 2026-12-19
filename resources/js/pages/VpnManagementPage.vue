@@ -13,43 +13,40 @@
               VPN <span class="dashboard__heading--accent">Tunnels</span>
             </h2>
             <p class="dashboard__heading-sub">
-              Built-in Dual-Engine VPN Server — WireGuard (RouterOS v7+) &amp; OpenVPN TCP (RouterOS v6.43+)
+              WireGuard (RouterOS v7+) dan OpenVPN TCP (RouterOS v6.43+)
             </p>
           </div>
           <div class="vpn-header__actions">
             <button class="btn btn-secondary" @click="refreshAll" :disabled="loading">
-              🔄 Refresh
+              Refresh
             </button>
             <button
               v-if="status.agent_reachable"
               class="btn btn-secondary"
               @click="forceSync"
               :disabled="syncing"
-              title="Sinkronkan ulang seluruh konfigurasi peer & route dari database ke netsight-vpn"
+              title="Sinkronkan ulang peer dan route ke service VPN"
             >
-              {{ syncing ? '⏳ Syncing...' : '⚡ Force Sync' }}
+              {{ syncing ? 'Menyinkronkan...' : 'Sync Server' }}
             </button>
             <button class="btn btn-primary" @click="openAddModal">
-              ➕ Tambah VPN Peer
+              + Tambah Peer
             </button>
           </div>
         </section>
 
         <!-- On-Premise / Agent Offline Banner -->
         <section v-if="!loading && !status.agent_reachable" class="vpn-banner fade-in">
-          <div class="vpn-banner__icon">🛡️</div>
           <div class="vpn-banner__body">
             <div class="vpn-banner__title">
-              Built-in VPN Engine Belum Aktif (Mode On-Premise / LAN Langsung)
+              VPN Nonaktif (Mode On-Premise)
             </div>
             <p class="vpn-banner__text">
-              Container <code>netsight-vpn</code> saat ini tidak berjalan. Jika Netsight berjalan di jaringan lokal yang sama dengan router, biarkan nonaktif.
-              Untuk mengaktifkan tunnel VPN bagi deployment <strong>Self-Hosted VPS / Multi-POP</strong>, isi <code>VPN_PUBLIC_HOST</code> di <code>.env</code>, buka firewall port
-              <code>{{ status.wg_port }}/UDP</code> &amp; <code>{{ status.ovpn_port }}/TCP</code>, lalu jalankan:
+              Untuk VPS / Multi-POP: isi <code>VPN_PUBLIC_HOST</code> di <code>.env</code>, buka port UDP <code>{{ status.wg_port }}</code> &amp; TCP <code>{{ status.ovpn_port }}</code>, lalu jalankan:
             </p>
             <pre class="vpn-banner__cmd font-mono">docker compose -f docker-compose.onpremise.yml --profile vpn up -d --build</pre>
             <small class="vpn-banner__hint">
-              Anda tetap bisa menyiapkan data peer dari halaman ini; konfigurasi akan otomatis disinkronkan saat container VPN diaktifkan.
+              Peer tetap bisa dibuat sekarang dan otomatis tersinkron saat service VPN aktif.
             </small>
           </div>
         </section>
@@ -154,7 +151,7 @@
 
             <div v-if="loading" class="loading-state">Memuat data VPN tunnels...</div>
 
-            <div v-else class="table-responsive">
+            <div v-else class="table-responsive desktop-only">
               <table class="vpn-table">
                 <thead>
                   <tr>
@@ -228,48 +225,132 @@
                         <button
                           class="btn btn-sm btn-script"
                           @click="openScriptModal(peer)"
-                          title="Lihat & Copy Script RouterOS"
+                          title="Lihat & salin script RouterOS"
                         >
-                          📋 Script
+                          Script
                         </button>
                         <button
                           class="btn btn-sm btn-icon"
                           @click="openEditModal(peer)"
-                          title="Edit Peer & Remote Subnets"
+                          title="Edit peer"
                         >
-                          ✏️
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
                         </button>
                         <button
                           class="btn btn-sm btn-icon"
                           @click="togglePeer(peer)"
-                          :title="peer.is_enabled ? 'Nonaktifkan sementara' : 'Aktifkan kembali'"
+                          :title="peer.is_enabled ? 'Nonaktifkan peer' : 'Aktifkan peer'"
                         >
-                          {{ peer.is_enabled ? '⏸️' : '▶️' }}
+                          <svg v-if="peer.is_enabled" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                          <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                         </button>
                         <button
                           class="btn btn-sm btn-icon"
                           @click="rotatePeerCredentials(peer)"
-                          title="Rotasi Kunci / Password"
+                          title="Rotasi key / password"
                         >
-                          🔑
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
                         </button>
                         <button
                           class="btn btn-sm btn-icon btn-danger"
                           @click="revokePeer(peer)"
-                          title="Cabut & Hapus Permanen"
+                          title="Hapus peer"
                         >
-                          🗑️
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                         </button>
                       </div>
                     </td>
                   </tr>
                   <tr v-if="filteredPeers.length === 0">
                     <td colspan="7" class="text-center empty-row">
-                      Belum ada VPN peer. Klik <strong>Tambah VPN Peer</strong> untuk membuat tunnel MikroTik pertama Anda.
+                      Belum ada peer. Klik <strong>+ Tambah Peer</strong> untuk membuat tunnel baru.
                     </td>
                   </tr>
                 </tbody>
               </table>
+            </div>
+
+            <!-- Mobile VPN Peer Card View -->
+            <div v-if="!loading" class="mobile-card-list mobile-only">
+              <div v-if="filteredPeers.length === 0" class="mobile-data-card text-center empty-row">
+                Belum ada VPN peer. Klik <strong>Tambah VPN Peer</strong> untuk membuat tunnel MikroTik pertama Anda.
+              </div>
+              <div
+                v-else
+                v-for="peer in filteredPeers"
+                :key="'mvpn-'+peer.id"
+                class="mobile-data-card"
+                :class="{ 'row-disabled': !peer.is_enabled }"
+              >
+                <div class="mobile-data-card__header">
+                  <div style="min-width: 0;">
+                    <div class="mobile-data-card__title">{{ peer.name }}</div>
+                    <div style="margin-top: 4px;">
+                      <span
+                        class="proto-badge"
+                        :class="peer.protocol === 'wireguard' ? 'proto-badge--wg' : 'proto-badge--ovpn'"
+                      >
+                        {{ peer.protocol === 'wireguard' ? 'WireGuard · ROS v7' : 'OpenVPN · ROS v6' }}
+                      </span>
+                    </div>
+                  </div>
+                  <div style="flex-shrink: 0;">
+                    <span v-if="!peer.is_enabled" class="status-pill status-pill--disabled">DISABLED</span>
+                    <span v-else-if="peer.live?.online" class="status-pill status-pill--online">
+                      <span class="dot" /> ONLINE
+                    </span>
+                    <span v-else class="status-pill status-pill--offline">OFFLINE</span>
+                  </div>
+                </div>
+
+                <div v-if="peer.notes" class="peer-notes">{{ peer.notes }}</div>
+
+                <div class="mobile-data-card__grid">
+                  <div class="mobile-data-card__field">
+                    <span class="mobile-data-card__label">IP Tunnel</span>
+                    <span class="mobile-data-card__value font-mono">{{ peer.assigned_ip }}</span>
+                  </div>
+                  <div class="mobile-data-card__field">
+                    <span class="mobile-data-card__label">Router</span>
+                    <span class="mobile-data-card__value">{{ peer.router?.name || 'Belum dikaitkan' }}</span>
+                  </div>
+                  <div class="mobile-data-card__field">
+                    <span class="mobile-data-card__label">Traffic</span>
+                    <span class="mobile-data-card__value font-mono">
+                      ↓ {{ formatBytes(peer.live?.rx_bytes || 0) }} · ↑ {{ formatBytes(peer.live?.tx_bytes || 0) }}
+                    </span>
+                  </div>
+                  <div class="mobile-data-card__field">
+                    <span class="mobile-data-card__label">Handshake</span>
+                    <span class="mobile-data-card__value">
+                      {{ peer.live?.latest_handshake ? formatRelativeTime(peer.live.latest_handshake) : '-' }}
+                    </span>
+                  </div>
+                </div>
+
+                <div v-if="peer.remote_subnets && peer.remote_subnets.length > 0" class="subnet-chips">
+                  <span v-for="cidr in peer.remote_subnets" :key="'mc-'+cidr" class="subnet-chip font-mono">{{ cidr }}</span>
+                </div>
+
+                <div class="mobile-data-card__actions">
+                  <button class="btn btn-sm btn-script" @click="openScriptModal(peer)">
+                    Script
+                  </button>
+                  <button class="btn btn-sm btn-secondary" @click="openEditModal(peer)">
+                    Edit
+                  </button>
+                  <button class="btn btn-sm btn-secondary btn-icon" style="flex: 0 0 46px;" @click="togglePeer(peer)" :aria-label="peer.is_enabled ? 'Nonaktifkan' : 'Aktifkan'">
+                    <svg v-if="peer.is_enabled" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                    <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                  </button>
+                  <button class="btn btn-sm btn-secondary btn-icon" style="flex: 0 0 46px;" @click="rotatePeerCredentials(peer)" aria-label="Rotasi kunci">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+                  </button>
+                  <button class="btn btn-sm btn-danger btn-icon" style="flex: 0 0 46px;" @click="revokePeer(peer)" aria-label="Hapus peer">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -280,13 +361,13 @@
     <div v-if="showFormModal" class="modal-overlay" @click.self="closeFormModal">
       <div class="glass-card modal-content fade-in">
         <h3 class="modal-title">
-          {{ isEditing ? `Edit VPN Peer — ${form.name}` : 'Tambah VPN Peer Baru' }}
+          {{ isEditing ? `Edit Peer: ${form.name}` : 'Tambah VPN Peer' }}
         </h3>
 
         <form @submit.prevent="submitPeerForm" class="vpn-form">
           <!-- Protocol Selector -->
           <div class="form-group">
-            <label>Pilih Engine / Versi RouterOS</label>
+            <label>Protokol &amp; Versi RouterOS</label>
             <div class="proto-selector">
               <label
                 class="proto-option"
@@ -302,9 +383,9 @@
                   :disabled="isEditing"
                 />
                 <div>
-                  <div class="proto-option__title">⚡ WireGuard (RouterOS v7+)</div>
+                  <div class="proto-option__title">WireGuard (RouterOS v7+)</div>
                   <div class="proto-option__desc">
-                    Rekomendasi utama — kernel-level, latensi rendah, auto-reconnect cepat. Pool: <code>{{ status.wg_subnet }}</code>
+                    Pool: <code>{{ status.wg_subnet }}</code> · UDP {{ status.wg_port }}
                   </div>
                 </div>
               </label>
@@ -323,9 +404,9 @@
                   :disabled="isEditing"
                 />
                 <div>
-                  <div class="proto-option__title">🔐 OpenVPN TCP (RouterOS v6.43+)</div>
+                  <div class="proto-option__title">OpenVPN TCP (RouterOS v6.43+)</div>
                   <div class="proto-option__desc">
-                    Kompatibel penuh MikroTik ROS v6 (TCP, AES-256-CBC, net30). Pool: <code>{{ status.ovpn_subnet }}</code>
+                    Pool: <code>{{ status.ovpn_subnet }}</code> · TCP {{ status.ovpn_port }}
                   </div>
                 </div>
               </label>
@@ -373,7 +454,7 @@
           </div>
 
           <div class="form-group">
-            <label>Remote Subnets di Belakang MikroTik (Opsional — 1 CIDR per baris)</label>
+            <label>Remote Subnets (Opsional, 1 CIDR per baris)</label>
             <textarea
               v-model="form.remote_subnets_text"
               class="form-input font-mono"
@@ -381,8 +462,7 @@
               placeholder="192.168.100.0/24&#10;10.200.0.0/16"
             />
             <small class="form-help">
-              Isi subnet manajemen OLT (SNMP) atau subnet ONT/TR-069 agar server Netsight dapat menjangkau perangkat di belakang router ini.
-              Sistem otomatis menolak subnet yang bentrok dengan peer lain atau subnet VPN.
+              Subnet OLT/ONT di belakang router ini. Subnet yang bentrok otomatis ditolak.
             </small>
           </div>
 
@@ -415,7 +495,7 @@
         <div class="script-modal-header">
           <div>
             <h3 class="modal-title" style="margin-bottom: 4px;">
-              Script Konfigurasi MikroTik — {{ scriptPeer.name }}
+              Script MikroTik: {{ scriptPeer.name }}
             </h3>
             <div class="script-modal-meta">
               <span
@@ -427,18 +507,18 @@
               <span class="font-mono">IP Tunnel: <strong>{{ scriptPeer.assigned_ip }}</strong></span>
             </div>
           </div>
-          <button class="btn btn-secondary btn-sm" @click="closeScriptModal">✕ Tutup</button>
+          <button class="btn btn-secondary btn-sm" @click="closeScriptModal">Tutup</button>
         </div>
 
         <!-- Public Host Override -->
         <div class="endpoint-override">
-          <label>Public Endpoint VPS (<code>VPN_PUBLIC_HOST</code>):</label>
+          <label>Public Endpoint VPS (<code>VPN_PUBLIC_HOST</code>)</label>
           <div class="endpoint-override__row">
             <input
               type="text"
               v-model="scriptPublicHost"
               class="form-input font-mono"
-              placeholder="IP Publik VPS atau domain (misal: 103.x.x.x atau vpn.ispanda.com)"
+              placeholder="IP Publik VPS atau domain (misal: 103.x.x.x)"
             />
             <button class="btn btn-secondary" @click="reloadScriptWithHost" :disabled="loadingScript">
               {{ loadingScript ? '...' : 'Update Script' }}
@@ -449,7 +529,7 @@
         <!-- Warnings -->
         <div v-if="scriptData?.warnings && scriptData.warnings.length > 0" class="script-warnings">
           <div v-for="(w, idx) in scriptData.warnings" :key="idx" class="alert alert-warning">
-            ⚠️ {{ w }}
+            {{ w }}
           </div>
         </div>
 
@@ -457,16 +537,16 @@
         <template v-else-if="scriptData">
           <div class="script-box">
             <div class="script-box__header">
-              <span>Copy &amp; Paste ke Winbox → New Terminal</span>
+              <span>Paste ke Winbox &rarr; New Terminal</span>
               <button class="btn btn-primary btn-sm" @click="copyScript">
-                {{ scriptCopied ? '✓ Tersalin!' : '📋 Copy Script' }}
+                {{ scriptCopied ? 'Tersalin' : 'Copy Script' }}
               </button>
             </div>
             <pre class="script-code font-mono">{{ scriptData.script }}</pre>
           </div>
 
           <div class="instructions-box">
-            <div class="instructions-box__title">Langkah Pemasangan &amp; Verifikasi:</div>
+            <div class="instructions-box__title">Langkah singkat:</div>
             <ol class="instructions-list">
               <li v-for="(step, idx) in scriptData.instructions" :key="idx">{{ step }}</li>
             </ol>
@@ -482,6 +562,7 @@ import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import SidebarNav from '../components/SidebarNav.vue'
 import TopBar from '../components/TopBar.vue'
 import api from '../utils/api'
+import { useAndroidBack } from '../composables/useAndroidBack'
 
 interface VpnPeerItem {
   id: number
@@ -577,6 +658,14 @@ const scriptData = ref<ScriptPayload | null>(null)
 const scriptPublicHost = ref('')
 const loadingScript = ref(false)
 const scriptCopied = ref(false)
+
+useAndroidBack(showFormModal, () => {
+  showFormModal.value = false
+})
+
+useAndroidBack(showScriptModal, () => {
+  showScriptModal.value = false
+})
 
 let pollTimer: number | null = null
 
@@ -1226,6 +1315,9 @@ onUnmounted(() => {
   font-size: 0.76rem;
 }
 .btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   border: 1px solid var(--glass-border);
   color: var(--text-primary);
@@ -1465,12 +1557,88 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
+  .vpn-page {
+    min-height: 100dvh;
+  }
   .dashboard__content {
-    padding: 18px 16px;
+    padding: 14px 12px;
+  }
+  .vpn-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .dashboard__heading {
+    font-size: 1.3rem;
+  }
+  .vpn-header__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+  .vpn-header__actions .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .vpn-banner {
+    flex-direction: column;
+    padding: 14px;
+  }
+  .vpn-stats-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .panel {
+    padding: 14px 12px;
+  }
+  .panel-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .filter-tabs {
+    display: flex;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .filter-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .filter-tab {
+    flex-shrink: 0;
+    min-height: 38px;
   }
   .proto-selector,
   .form-grid {
     grid-template-columns: 1fr;
+  }
+  .modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+    background: rgba(0, 0, 0, 0.78);
+  }
+  .modal-content,
+  .modal-content--wide {
+    max-width: 100%;
+    max-height: 92dvh;
+    background: var(--surface-1);
+    border-radius: 18px 18px 0 0;
+    padding: 18px 16px calc(20px + var(--safe-bottom));
+    overscroll-behavior: contain;
+  }
+  .modal-actions {
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+  .modal-actions .btn {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
   }
 }
 </style>

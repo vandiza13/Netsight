@@ -14,9 +14,19 @@
         <section class="stagger">
           <div class="glass-card panel">
             <div class="panel-header">
-              <h3 class="panel-title">Activity Trail</h3>
+              <div class="panel-header-top">
+                <h3 class="panel-title">Activity Trail</h3>
+                <button
+                  type="button"
+                  class="btn btn-secondary audit-filter-toggle"
+                  :class="{ active: mobileFiltersOpen }"
+                  @click="mobileFiltersOpen = !mobileFiltersOpen"
+                >
+                  Filter
+                </button>
+              </div>
               
-              <div class="filter-controls">
+              <div class="filter-controls" :class="{ 'filter-controls--open': mobileFiltersOpen }">
                 <select v-model="filters.module" class="form-input" @change="fetchLogs(1)">
                   <option value="">Semua Modul</option>
                   <option value="ACS">TR-069 ACS</option>
@@ -24,8 +34,8 @@
                   <option value="AUTH">Autentikasi</option>
                   <option value="RBAC_DENIED">Akses Ditolak (403)</option>
                 </select>
-                <input type="text" v-model="filters.action" placeholder="Filter by action..." class="form-input" @keyup.enter="fetchLogs(1)" />
-                <input type="text" v-model="filters.target" placeholder="Filter by target / SN..." class="form-input" @keyup.enter="fetchLogs(1)" />
+                <input type="search" inputmode="search" enterkeyhint="search" v-model="filters.action" placeholder="Filter by action..." class="form-input" @keyup.enter="fetchLogs(1)" />
+                <input type="search" inputmode="search" enterkeyhint="search" v-model="filters.target" placeholder="Filter by target / SN..." class="form-input" @keyup.enter="fetchLogs(1)" />
                 <button class="btn btn-secondary" @click="fetchLogs(1)" :disabled="loading">Search</button>
               </div>
             </div>
@@ -34,7 +44,7 @@
             <div v-else-if="error" class="alert alert-error">{{ error }}</div>
             
             <div v-else class="table-container">
-              <table class="audit-table">
+              <table class="audit-table desktop-only">
                 <thead>
                   <tr>
                     <th>Timestamp</th>
@@ -91,6 +101,48 @@
                   </tr>
                 </tbody>
               </table>
+
+              <!-- Mobile Timeline Card View -->
+              <div class="mobile-card-list mobile-only">
+                <div v-if="logs.length === 0" class="mobile-data-card text-center">
+                  No audit logs found.
+                </div>
+                <div v-else v-for="log in logs" :key="'ml-'+log.id" class="mobile-data-card">
+                  <div class="mobile-data-card__header">
+                    <span class="badge" :class="getActionBadgeClass(log.action)">{{ log.action }}</span>
+                    <span class="cell-time text-xs">{{ formatDate(log.created_at) }}</span>
+                  </div>
+                  <div class="mobile-data-card__grid">
+                    <div class="mobile-data-card__field">
+                      <span class="mobile-data-card__label">Actor</span>
+                      <span class="mobile-data-card__value">
+                        <strong>{{ log.staff?.name || 'SYSTEM' }}</strong>
+                        <span v-if="log.staff?.role" class="badge-role-mini">{{ log.staff.role }}</span>
+                      </span>
+                    </div>
+                    <div class="mobile-data-card__field">
+                      <span class="mobile-data-card__label">IP Address</span>
+                      <span class="mobile-data-card__value cell-mono">{{ log.metadata?.ip_address || log.ip_address || '-' }}</span>
+                    </div>
+                    <div v-if="log.router || log.target_username" class="mobile-data-card__field" style="grid-column: span 2;">
+                      <span class="mobile-data-card__label">Router / Target</span>
+                      <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px;">
+                        <span v-if="log.router" class="badge badge-router">{{ log.router.name }}</span>
+                        <span v-if="log.target_username" class="target-user" style="margin-left: 0;">{{ log.target_username }}</span>
+                      </div>
+                    </div>
+                    <div v-if="log.metadata?.outcome || log.metadata?.error || formatMetadataSummary(log.metadata)" class="mobile-data-card__field" style="grid-column: span 2;">
+                      <span class="mobile-data-card__label">Outcome &amp; Detail</span>
+                      <div style="margin-top: 2px;">
+                        <span v-if="log.metadata?.outcome" class="badge mr-1" :class="getOutcomeBadgeClass(log.metadata.outcome)">{{ log.metadata.outcome }}</span>
+                        <span v-if="log.metadata?.execution_type" class="meta-pill">{{ log.metadata.execution_type }}</span>
+                        <div v-if="log.metadata?.error" class="text-xs text-danger-meta mt-1" style="word-break: break-word;">{{ log.metadata.error }}</div>
+                        <div v-else-if="formatMetadataSummary(log.metadata)" class="text-xs text-muted mt-1 font-mono" style="word-break: break-word;">{{ formatMetadataSummary(log.metadata) }}</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
               
               <!-- Pagination -->
               <div class="pagination" v-if="pagination.last_page > 1">
@@ -113,6 +165,7 @@ import SidebarNav from '../components/SidebarNav.vue'
 import TopBar from '../components/TopBar.vue'
 
 const sidebarOpen = ref(false)
+const mobileFiltersOpen = ref(false)
 const loading = ref(false)
 const error = ref('')
 const logs = ref<any[]>([])
@@ -393,4 +446,91 @@ function formatDate(dateString: string) {
   font-size: 0.85rem;
 }
 .alert-error { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
+
+.panel-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.audit-filter-toggle {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .audit-log {
+    min-height: 100dvh;
+  }
+  .dashboard__content {
+    padding: 14px 12px;
+  }
+  .dashboard__welcome {
+    margin-bottom: 14px;
+  }
+  .dashboard__heading {
+    font-size: 1.3rem;
+  }
+  .panel {
+    padding: 14px 12px;
+  }
+  .panel-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .panel-header-top {
+    width: 100%;
+  }
+  .audit-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 6px 14px;
+  }
+  .audit-filter-toggle.active {
+    background: var(--accent-dim);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+  }
+  .filter-controls {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+  .filter-controls--open {
+    display: flex;
+  }
+  .filter-controls .form-input,
+  .filter-controls .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+  .table-container {
+    overflow-x: visible;
+  }
+  .mobile-data-card__header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .mobile-data-card__header .badge {
+    max-width: 100%;
+    white-space: normal;
+    word-break: break-word;
+  }
+  .mobile-data-card__header .cell-time {
+    white-space: normal;
+  }
+  .pagination {
+    justify-content: center;
+  }
+  .pagination .btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 </style>

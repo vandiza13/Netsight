@@ -8,8 +8,8 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
           </div>
           <div>
-            <h3 class="modal-title">Kelola Profil Provisioning ACS</h3>
-            <span class="modal-subtitle">Konfigurasi otomatis &amp; Zero-Touch TR-069 untuk ONT baru dan massal</span>
+            <h3 class="modal-title">Profil Provisioning ACS</h3>
+            <span class="modal-subtitle">Konfigurasi otomatis dan massal TR-069</span>
           </div>
         </div>
         <button class="close-btn" @click="close" title="Tutup">
@@ -27,23 +27,21 @@
         <div v-if="mode === 'list'" class="profile-list-view">
           <div class="actions-bar">
             <p class="section-desc">
-              Profil provisioning menentukan parameter standar (interval inform, kata sandi web admin, template SSID) yang dapat dipush massal atau dipasang otomatis (Zero-Touch) saat modem baru terdeteksi.
+              Atur interval inform, sandi web admin, dan template SSID untuk provisioning massal atau otomatis.
             </p>
             <button v-if="auth.isAdmin" class="btn btn-primary btn-sm" @click="openCreateForm">
               + Buat Profil Baru
             </button>
-            <span v-else class="text-xs text-amber">🔒 Mode Baca (Kelola profil khusus Admin)</span>
+            <span v-else class="text-xs text-amber">Mode Baca (khusus Admin)</span>
           </div>
 
           <!-- Loading & Empty States -->
           <div v-if="isLoading" class="loading-state">
-            <span class="spinning">🔄</span>
             <p>Memuat profil provisioning...</p>
           </div>
           <div v-else-if="profiles.length === 0" class="empty-state">
-            <div class="empty-icon">📋</div>
-            <h4>Belum Ada Profil Provisioning</h4>
-            <p>Buat profil pertama Anda untuk mengotomatiskan setup modem pelanggan baru.</p>
+            <h4>Belum Ada Profil</h4>
+            <p>Buat profil untuk setup modem baru secara otomatis.</p>
             <button v-if="auth.isAdmin" class="btn btn-primary btn-sm mt-3" @click="openCreateForm">+ Buat Profil</button>
           </div>
 
@@ -60,7 +58,7 @@
                   <div class="flex align-center gap-2">
                     <h4 class="card-name">{{ prof.name }}</h4>
                     <span v-if="prof.is_auto_apply" class="pill-badge pill-auto" title="Diterapkan otomatis untuk ONT baru yang cocok">
-                      ⚡ Zero-Touch
+                      Zero-Touch
                     </span>
                     <span v-if="!prof.is_active" class="pill-badge pill-inactive">Nonaktif</span>
                   </div>
@@ -91,7 +89,7 @@
                 </div>
                 <div class="spec-item">
                   <span class="spec-label">Admin Web Pass:</span>
-                  <span class="spec-val">{{ prof.has_admin_password ? '•••••••• (🔐)' : '(Tidak diubah)' }}</span>
+                  <span class="spec-val">{{ prof.has_admin_password ? 'Tersimpan' : '(Tidak diubah)' }}</span>
                 </div>
                 <div class="spec-item" v-if="prof.wifi_ssid_template">
                   <span class="spec-label">Template SSID:</span>
@@ -216,9 +214,9 @@
                 <label class="toggle-card">
                   <input type="checkbox" v-model="form.is_auto_apply" />
                   <div class="toggle-info">
-                    <span class="toggle-title">⚡ Zero-Touch Auto-Provisioning</span>
+                    <span class="toggle-title">Auto-Provisioning (Zero-Touch)</span>
                     <span class="toggle-desc">
-                      Terapkan profil ini secara otomatis pada setiap ONT baru yang terdeteksi dan cocok dengan vendor/model di atas.
+                      Terapkan otomatis ke ONT baru yang cocok dengan vendor/model.
                     </span>
                   </div>
                 </label>
@@ -249,6 +247,7 @@
 <script setup lang="ts">
 import { ref, reactive, watch, onUnmounted } from 'vue'
 import { useAcsStore } from '../stores/acsStore'
+import { useAndroidBack } from '../composables/useAndroidBack'
 import { useAuthStore } from '../stores/authStore'
 import { useToastStore } from '../stores/toastStore'
 
@@ -260,6 +259,8 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'updated'])
+
+useAndroidBack(() => props.show, () => close())
 const store = useAcsStore()
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -786,5 +787,40 @@ onUnmounted(() => {
 
 .font-mono {
   font-family: monospace;
+}
+
+@media (max-width: 768px) {
+  .profiles-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .profiles-modal {
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .modal-header {
+    padding: calc(12px + var(--safe-top)) 14px 12px;
+  }
+  .modal-body {
+    padding: 14px 12px calc(20px + var(--safe-bottom));
+    overscroll-behavior: contain;
+  }
+  .profiles-grid,
+  .card-specs,
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .col-span-2 {
+    grid-column: span 1;
+  }
+  .form-actions {
+    flex-direction: column-reverse;
+  }
+  .form-actions button {
+    width: 100%;
+    min-height: 46px;
+  }
 }
 </style>

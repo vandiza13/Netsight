@@ -8,8 +8,8 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           </div>
           <div>
-            <h3 class="modal-title">Konfigurasi Notifikasi &amp; Alert ACS</h3>
-            <span class="modal-subtitle">Atur integrasi bot Telegram, gateway WhatsApp, dan ambang batas peringatan</span>
+            <h3 class="modal-title">Notifikasi &amp; Alert ACS</h3>
+            <span class="modal-subtitle">Telegram, WhatsApp, dan ambang batas alert</span>
           </div>
         </div>
         <button class="close-btn" @click="close" title="Tutup">
@@ -24,21 +24,21 @@
           :class="['tab-btn', { active: activeTab === 'telegram' }]"
           @click="activeTab = 'telegram'"
         >
-          ✈️ Bot Telegram
+          Telegram
         </button>
         <button
           type="button"
           :class="['tab-btn', { active: activeTab === 'whatsapp' }]"
           @click="activeTab = 'whatsapp'"
         >
-          💬 Gateway WhatsApp
+          WhatsApp
         </button>
         <button
           type="button"
           :class="['tab-btn', { active: activeTab === 'rules' }]"
           @click="activeTab = 'rules'"
         >
-          ⚙️ Aturan &amp; Threshold
+          Aturan &amp; Threshold
         </button>
       </div>
 
@@ -54,7 +54,7 @@
           <div class="channel-intro">
             <div class="channel-badge tg-badge">Telegram Bot API</div>
             <p class="channel-desc">
-              Notifikasi instan dikirim ke grup Telegram NOC atau teknisi saat terjadi redaman optik anjlok, koneksi putus, atau anomali TR-069.
+              Kirim alert redaman optik dan gangguan TR-069 ke grup Telegram.
             </p>
           </div>
 
@@ -64,7 +64,7 @@
                 <input type="checkbox" v-model="configForm.telegram_enabled" />
                 <div class="toggle-info">
                   <span class="toggle-title">Aktifkan Notifikasi Telegram</span>
-                  <span class="toggle-desc">Sistem akan mengirim peringatan otomatis sesuai aturan alert aktif.</span>
+                  <span class="toggle-desc">Kirim alert otomatis sesuai aturan aktif.</span>
                 </div>
               </label>
             </div>
@@ -73,16 +73,16 @@
               <div class="flex-between align-center mb-1">
                 <label class="mb-0">Telegram Bot Token <span v-if="!tokenState.hasTelegramToken" class="text-rose">*</span></label>
                 <span v-if="tokenState.hasTelegramToken" class="text-xs text-emerald">
-                  🔐 Terenkripsi ({{ tokenState.telegramTokenMasked }})
+                  Terenkripsi ({{ tokenState.telegramTokenMasked }})
                 </span>
               </div>
               <input
                 v-model="configForm.telegram_bot_token"
                 type="password"
                 class="form-control font-mono"
-                :placeholder="tokenState.hasTelegramToken ? 'Biarkan kosong untuk mempertahankan token tersimpan, atau isi token baru...' : 'Contoh: 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ'"
+                :placeholder="tokenState.hasTelegramToken ? 'Kosongkan jika tidak diubah' : '123456789:ABCdef...'"
               />
-              <small class="help-text">Dapatkan dari @BotFather di Telegram. Token dienkripsi AES-256 di server.</small>
+              <small class="help-text">Token dari @BotFather (tersimpan terenkripsi).</small>
             </div>
 
             <div class="form-group col-span-2">
@@ -104,7 +104,7 @@
               :disabled="isTesting || (!configForm.telegram_bot_token && !tokenState.hasTelegramToken) || !configForm.telegram_chat_id"
               @click="handleTestNotification('telegram')"
             >
-              {{ isTesting ? 'Mengirim Uji Coba...' : '🚀 Test Kirim Pesan Telegram' }}
+              {{ isTesting ? 'Mengirim Uji Coba...' : 'Test Kirim Telegram' }}
             </button>
           </div>
         </div>
@@ -114,7 +114,7 @@
           <div class="channel-intro">
             <div class="channel-badge wa-badge">WhatsApp Gateway</div>
             <p class="channel-desc">
-              Dukungan gateway webhook standar REST (Fonnte, Wablas, Baileys, atau gateway kustom) untuk notifikasi WhatsApp NOC.
+              Kirim alert via webhook REST (Fonnte, Wablas, Baileys, atau gateway kustom).
             </p>
           </div>
 
@@ -124,7 +124,7 @@
                 <input type="checkbox" v-model="configForm.whatsapp_enabled" />
                 <div class="toggle-info">
                   <span class="toggle-title">Aktifkan Notifikasi WhatsApp</span>
-                  <span class="toggle-desc">Kirim peringatan otomatis ke nomor admin/grup WhatsApp.</span>
+                  <span class="toggle-desc">Kirim alert otomatis ke nomor/grup WhatsApp.</span>
                 </div>
               </label>
             </div>
@@ -143,14 +143,14 @@
               <div class="flex-between align-center mb-1">
                 <label class="mb-0">API Key / Token (Opsional)</label>
                 <span v-if="tokenState.hasWhatsappKey" class="text-xs text-emerald">
-                  🔐 {{ tokenState.whatsappKeyMasked }}
+                  {{ tokenState.whatsappKeyMasked }}
                 </span>
               </div>
               <input
                 v-model="configForm.whatsapp_api_key"
                 type="password"
                 class="form-control font-mono"
-                :placeholder="tokenState.hasWhatsappKey ? 'Kosongkan untuk pertahankan key' : '••••••••••••••••'"
+                :placeholder="tokenState.hasWhatsappKey ? 'Kosongkan jika tidak diubah' : '••••••••••••••••'"
               />
             </div>
 
@@ -160,7 +160,7 @@
                 v-model="configForm.whatsapp_target_number"
                 type="text"
                 class="form-control font-mono"
-                placeholder="Contoh: 6281234567890"
+                placeholder="6281234567890"
               />
             </div>
           </div>
@@ -172,7 +172,7 @@
               :disabled="isTesting || !configForm.whatsapp_endpoint || !configForm.whatsapp_target_number"
               @click="handleTestNotification('whatsapp')"
             >
-              {{ isTesting ? 'Mengirim Uji Coba...' : '🚀 Test Kirim Pesan WhatsApp' }}
+              {{ isTesting ? 'Mengirim Uji Coba...' : 'Test Kirim WhatsApp' }}
             </button>
           </div>
         </div>
@@ -181,7 +181,7 @@
         <div v-if="activeTab === 'rules'" class="tab-pane fade-in">
           <div class="rules-header">
             <p class="section-desc">
-              Aturan otomatisasi evaluasi telemetri ACS. Alert dijalankan secara terjadwal setelah proses sinkronisasi modem.
+              Alert dievaluasi otomatis setiap siklus sinkronisasi ACS.
             </p>
           </div>
 
@@ -264,6 +264,7 @@
 <script setup lang="ts">
 import { ref, reactive, watch, onUnmounted } from 'vue'
 import { useAcsStore } from '../stores/acsStore'
+import { useAndroidBack } from '../composables/useAndroidBack'
 
 const props = defineProps({
   show: {
@@ -273,6 +274,8 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'updated'])
+
+useAndroidBack(() => props.show, () => close())
 const store = useAcsStore()
 
 const activeTab = ref<'telegram' | 'whatsapp' | 'rules'>('telegram')
@@ -819,5 +822,41 @@ onUnmounted(() => {
 
 .font-mono {
   font-family: monospace;
+}
+
+@media (max-width: 768px) {
+  .modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .settings-modal {
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .modal-header {
+    padding: calc(12px + var(--safe-top)) 14px 12px;
+  }
+  .modal-body {
+    padding: 14px 12px;
+    overscroll-behavior: contain;
+  }
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .col-span-2 {
+    grid-column: span 1;
+  }
+  .rule-controls {
+    gap: 10px;
+  }
+  .modal-footer {
+    padding: 12px 14px calc(12px + var(--safe-bottom));
+  }
+  .modal-footer button {
+    flex: 1;
+    min-height: 46px;
+  }
 }
 </style>

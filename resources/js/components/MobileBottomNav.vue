@@ -22,6 +22,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 import { useMobileNav } from '../composables/useMobileNav'
+import { dismissOverlaysForNavigation } from '../composables/useAndroidBack'
 
 interface BottomTab {
   key: string
@@ -71,15 +72,22 @@ function isTabActive(key: string): boolean {
   return !drawerOpen.value && !!tab?.path && route.path === tab.path
 }
 
-function handleTab(tab: BottomTab) {
+async function handleTab(tab: BottomTab) {
   if (tab.key === 'menu') {
     toggleDrawer()
     return
   }
-  closeDrawer()
   if (tab.path && route.path !== tab.path) {
-    router.push(tab.path)
+    const hadSyntheticOverlay = dismissOverlaysForNavigation()
+    closeDrawer()
+    if (hadSyntheticOverlay) {
+      await router.replace(tab.path)
+    } else {
+      await router.push(tab.path)
+    }
+    return
   }
+  closeDrawer()
 }
 </script>
 
@@ -94,7 +102,7 @@ function handleTab(tab: BottomTab) {
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 180;
+    z-index: 450;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: center;

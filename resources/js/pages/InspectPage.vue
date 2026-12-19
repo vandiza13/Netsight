@@ -449,36 +449,90 @@ function startTorch(username: string) {
 }
 
 @media (max-width: 768px) {
+  .dashboard {
+    min-height: 100dvh;
+  }
   .dashboard__content {
-    padding: 16px 12px;
+    padding: 14px 12px;
   }
   .dashboard__stats {
-    grid-template-columns: 1fr;
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
   .dashboard__panels {
-    grid-template-columns: 1fr;
-    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
   }
   .dashboard__panel {
     min-height: auto;
-    padding: 16px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 14px 12px;
+    overflow: hidden;
+  }
+  .panel-content {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .dashboard__panel-header {
+    margin-bottom: 12px;
+    gap: 8px;
+    min-width: 0;
+  }
+  .btn-refresh {
+    min-width: 40px;
+    min-height: 40px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 0;
+  }
+  /* Horizontal swipe carousel for routers on Android so tabs sit above the fold */
+  .router-list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-height: none;
+    max-width: 100%;
+    padding-right: 0;
+    padding-bottom: 4px;
+    gap: 10px;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .router-list::-webkit-scrollbar {
+    display: none;
+  }
+  .router-list > :deep(.router-card),
+  .router-list > .skeleton-card {
+    flex: 0 0 235px;
+    scroll-snap-align: start;
   }
   .dashboard__heading {
     font-size: 1.25rem;
   }
   .dashboard__welcome {
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
   .dashboard__panel-header-tabs {
-    gap: 8px;
+    gap: 4px;
     overflow-x: auto;
+    max-width: 100%;
+    margin-bottom: 14px;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .dashboard__panel-header-tabs::-webkit-scrollbar {
+    display: none;
   }
   .panel-tab-btn {
-    font-size: 0.85rem;
-    padding: 6px 8px;
+    font-size: 0.78rem;
+    padding: 8px 8px;
+    min-height: 42px;
     white-space: nowrap;
+    flex-shrink: 0;
   }
 }
 </style>

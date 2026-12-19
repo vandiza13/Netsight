@@ -69,7 +69,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 import { useMobileNav } from '../composables/useMobileNav'
-import { useAndroidBack } from '../composables/useAndroidBack'
+import { useAndroidBack, dismissOverlaysForNavigation } from '../composables/useAndroidBack'
 
 // ── Lucide-style SVG Icons (inline, 18x18, stroke-based) ──────
 const icons = {
@@ -80,7 +80,7 @@ const icons = {
   acs: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>',
   mapping: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>',
   inspect: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
-  staff: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  staff: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
   audit: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
 }
 
@@ -162,30 +162,35 @@ const visibleItems = computed(() =>
   })
 )
 
-function handleNav(key: string) {
+async function handleNav(key: string) {
   activeItem.value = key
-  
-  if (key === 'dashboard') {
-    router.push('/dashboard')
-  } else if (key === 'routers') {
-    router.push('/routers')
-  } else if (key === 'vpn') {
-    router.push('/vpn')
-  } else if (key === 'olts') {
-    router.push('/olts')
-  } else if (key === 'acs') {
-    router.push('/acs')
-  } else if (key === 'mapping') {
-    router.push('/mapping')
-  } else if (key === 'staff') {
-    router.push('/staff')
-  } else if (key === 'audit') {
-    router.push('/audit')
-  } else if (key === 'inspect') {
-    router.push('/inspect')
+
+  const routeMap: Record<string, string> = {
+    dashboard: '/dashboard',
+    routers: '/routers',
+    vpn: '/vpn',
+    olts: '/olts',
+    acs: '/acs',
+    mapping: '/mapping',
+    staff: '/staff',
+    audit: '/audit',
+    inspect: '/inspect',
   }
-  
-  closeAll() // Close sidebar on mobile
+
+  const target = routeMap[key]
+  if (target && route.path !== target) {
+    const hadSyntheticOverlay = dismissOverlaysForNavigation()
+    closeDrawer()
+    emit('close')
+    if (hadSyntheticOverlay) {
+      await router.replace(target)
+    } else {
+      await router.push(target)
+    }
+    return
+  }
+
+  closeAll()
 }
 </script>
 
@@ -399,7 +404,7 @@ function handleNav(key: string) {
     width: min(290px, 84vw);
     transform: translateX(-100%);
     transition: transform 0.28s var(--ease);
-    z-index: 260;
+    z-index: 600;
     pointer-events: none;
   }
 

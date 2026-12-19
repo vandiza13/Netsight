@@ -162,4 +162,31 @@ const formatTime = (timeStr: string) => {
 .log-pppoe .log-topics {
   color: var(--accent-cyan);
 }
+
+@media (max-width: 768px) {
+  .log-viewer {
+    height: 260px;
+    margin-top: 14px;
+  }
+
+  .log-item {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 8px 12px;
+  }
+
+  .log-time {
+    min-width: auto;
+    font-size: 0.72rem;
+  }
+
+  .log-topics {
+    font-size: 0.72rem;
+  }
+
+  .log-message {
+    width: 100%;
+    font-size: 0.78rem;
+  }
+}
 </style>

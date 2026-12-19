@@ -1,5 +1,6 @@
 <template>
   <div class="drawer" :class="{ 'drawer--open': !!store.selectedNodeId }">
+    <div class="sheet-handle mobile-only" />
     <div class="drawer__header">
       <div class="flex items-center gap-3">
         <div class="drawer__icon" :class="`icon-${node?.type}`">
@@ -116,11 +117,22 @@
     </div>
     
     <div class="drawer__footer" v-if="node && !store.drawerLoading">
+      <a
+        v-if="node.latitude && node.longitude"
+        :href="`https://www.google.com/maps/search/?api=1&query=${node.latitude},${node.longitude}`"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="btn btn-maps"
+        title="Navigasi via Google Maps"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+        Maps
+      </a>
       <button class="btn btn-secondary flex-1" @click="$emit('edit', node)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         Edit
       </button>
-      <button class="btn btn-danger" @click="deleteNode(node.id)" title="Hapus Node">
+      <button class="btn btn-danger" @click="deleteNode(node.id)" title="Hapus Node" aria-label="Hapus Node">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       </button>
     </div>
@@ -134,10 +146,17 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useNetworkMapStore } from '../../stores/networkMapStore'
+import { useAndroidBack } from '../../composables/useAndroidBack'
 
 const store = useNetworkMapStore()
 
 const node = ref<any>(null)
+
+useAndroidBack(
+  () => !!store.selectedNodeId,
+  () => store.selectNode(null),
+  { lockScroll: false }
+)
 
 // Fetch full detail from API when a node is selected on the map
 watch(() => store.selectedNodeId, async (id) => {
@@ -380,5 +399,92 @@ defineEmits(['edit'])
   align-items: center;
   justify-content: center;
   z-index: 10;
+}
+
+.btn-maps {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.drawer__footer .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.drawer__footer .btn-secondary {
+  background: var(--surface-2);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+}
+
+.drawer__footer .btn-danger {
+  background: var(--danger-dim);
+  color: var(--danger);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+@media (max-width: 768px) {
+  .drawer {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--bottom-nav-height) + var(--safe-bottom));
+    width: 100%;
+    max-height: 68dvh;
+    border-radius: 18px 18px 0 0;
+    border-bottom: none;
+    transform: translateY(115%);
+    z-index: 520;
+    overscroll-behavior: contain;
+  }
+
+  .drawer--open {
+    transform: translateY(0);
+  }
+
+  .drawer__header {
+    padding: 10px 14px 12px;
+  }
+
+  .drawer__close {
+    width: 42px;
+    height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: -6px -6px 0 0;
+  }
+
+  .drawer__content {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+
+  .drawer__footer {
+    padding: 10px 14px 12px;
+  }
+
+  .drawer__footer .btn,
+  .btn-maps {
+    min-height: 44px;
+  }
 }
 </style>

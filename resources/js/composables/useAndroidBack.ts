@@ -3,6 +3,7 @@ import { watch, onBeforeUnmount, type Ref, type ComputedRef } from 'vue'
 interface OverlayEntry {
   id: number
   onClose: () => void
+  clearRef: () => void
   lockScroll: boolean
 }
 
@@ -41,10 +42,9 @@ function handlePopState() {
   const top = overlayStack[overlayStack.length - 1]
   const currentStateId = window.history.state?.__nsOverlayId
 
-  // If the current history state no longer matches the topmost overlay,
-  // the user pressed Android Back / browser Back — close the overlay smoothly.
   if (currentStateId !== top.id) {
     overlayStack.pop()
+    top.clearRef()
     if (top.lockScroll) unlockBodyScroll()
     top.onClose()
   }
@@ -57,9 +57,30 @@ function ensureListener() {
 }
 
 /**
+ * Call immediately before navigating to another route from inside an open
+ * drawer/modal so closing the overlay does NOT call window.history.back()
+ * and race with Vue Router navigation.
+ * Returns true if the current history entry is a synthetic overlay entry
+ * (in which case caller should use router.replace() to overwrite it cleanly).
+ */
+export function dismissOverlaysForNavigation(): boolean {
+  const hasSyntheticTop =
+    typeof window !== 'undefined' &&
+    overlayStack.length > 0 &&
+    window.history.state?.__nsOverlayId === overlayStack[overlayStack.length - 1].id
+
+  while (overlayStack.length > 0) {
+    const entry = overlayStack.pop()!
+    entry.clearRef()
+    if (entry.lockScroll) unlockBodyScroll()
+  }
+
+  return hasSyntheticTop
+}
+
+/**
  * Integrates modals, drawers, and bottom sheets with the Android hardware/gesture
  * Back button so pressing Back closes the overlay instead of navigating away.
- * Also supports reference-counted body scroll locking.
  */
 export function useAndroidBack(
   isOpen: Ref<boolean> | ComputedRef<boolean> | (() => boolean),
@@ -74,7 +95,14 @@ export function useAndroidBack(
     ensureListener()
 
     const id = nextOverlayId++
-    const entry: OverlayEntry = { id, onClose, lockScroll }
+    const entry: OverlayEntry = {
+      id,
+      onClose,
+      clearRef: () => {
+        activeEntry = null
+      },
+      lockScroll,
+    }
     activeEntry = entry
     overlayStack.push(entry)
     if (lockScroll) lockBodyScroll()
@@ -102,15 +130,12 @@ export function useAndroidBack(
 
     const idx = overlayStack.findIndex((item) => item.id === entry.id)
     if (idx === -1) {
-      // Already closed via popstate (Android Back)
       return
     }
 
     overlayStack.splice(idx, 1)
     if (entry.lockScroll) unlockBodyScroll()
 
-    // Only pop our synthetic history state if it is still the active entry
-    // (if the user navigated via router.push, state.__nsOverlayId will differ).
     if (typeof window !== 'undefined' && window.history.state?.__nsOverlayId === entry.id) {
       ignoringPopCount++
       window.history.back()

@@ -143,7 +143,9 @@
           @submit.prevent="handleTotp"
         >
           <div class="totp-header">
-            <div class="totp-icon">🔐</div>
+            <div class="totp-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
             <p class="totp-description">
               Enter the 6-digit code from your authenticator app
             </p>
@@ -189,10 +191,10 @@
       <div v-if="!auth.totpRequired && (appConfig?.env === 'local' || appConfig?.showDemoButton)" class="demo-section">
         <div class="demo-divider"><span>OR</span></div>
         <button type="button" class="demo-btn" @click="handleStartDemo" :disabled="auth.demoStarting">
-          <span v-if="!auth.demoStarting">🚀 Try Demo Sandbox</span>
+          <span v-if="!auth.demoStarting">Try Demo Sandbox</span>
           <span v-else class="login-btn__spinner">
             <span class="spinner" />
-            <span>Creating Sandbox &amp; Logging In...</span>
+            <span>Starting Demo...</span>
           </span>
         </button>
       </div>

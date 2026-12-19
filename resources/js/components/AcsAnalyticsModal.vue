@@ -8,8 +8,8 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
           </div>
           <div>
-            <h3 class="modal-title">Pusat Monitoring &amp; Analitik ACS</h3>
-            <span class="modal-subtitle">Feed peringatan real-time, spektrum redaman optik, dan radar kesehatan wilayah</span>
+            <h3 class="modal-title">Monitoring &amp; Analitik ACS</h3>
+            <span class="modal-subtitle">Daftar alert, distribusi sinyal RX, dan status wilayah</span>
           </div>
         </div>
         <button class="close-btn" @click="close" title="Tutup">
@@ -24,21 +24,21 @@
           :class="['tab-btn', { active: activeTab === 'alerts' }]"
           @click="activeTab = 'alerts'"
         >
-          🚨 Peringatan{{ unreadAlertsHeaderCount > 0 ? ` (${unreadAlertsHeaderCount} Baru)` : '' }}
+          Peringatan{{ unreadAlertsHeaderCount > 0 ? ` (${unreadAlertsHeaderCount} Baru)` : '' }}
         </button>
         <button
           type="button"
           :class="['tab-btn', { active: activeTab === 'spectrum' }]"
           @click="activeTab = 'spectrum'"
         >
-          📶 Spektrum Redaman (RX)
+          Spektrum Redaman (RX)
         </button>
         <button
           type="button"
           :class="['tab-btn', { active: activeTab === 'areas' }]"
           @click="activeTab = 'areas'"
         >
-          🏢 Kesehatan Wilayah
+          Kesehatan Wilayah
         </button>
       </div>
 
@@ -87,40 +87,38 @@
                 @click="handleMarkAllRead"
                 title="Tandai sudah dilihat agar tidak muncul sebagai notif baru, tanpa membuat job memicu alert ulang"
               >
-                {{ isMarkingAllRead ? 'Menandai...' : '✓✓ Tandai Semua Dibaca' }}
+                {{ isMarkingAllRead ? 'Menandai...' : 'Tandai Semua Dibaca' }}
               </button>
               <button
                 v-if="auth.isTier2 && (store.stats?.unresolved_alerts ?? 0) > 0 && alertView !== 'resolved'"
                 class="btn btn-outline btn-xs"
                 :disabled="isDeduplicating"
                 @click="handleDeduplicate"
-                title="Simpan 1 peringatan terbaru per aturan & modem, tandai duplikat lama sebagai selesai"
+                title="Sisakan 1 alert terbaru per aturan & modem"
               >
-                {{ isDeduplicating ? 'Membersihkan...' : '🧹 Bersihkan Duplikat' }}
+                {{ isDeduplicating ? 'Membersihkan...' : 'Bersihkan Duplikat' }}
               </button>
               <button
                 v-if="auth.isTier2 && (store.stats?.unresolved_alerts ?? 0) > 0 && alertView !== 'resolved'"
                 class="btn btn-secondary btn-xs"
                 @click="handleResolveAll"
-                title="Tandai semua alert sebagai terselesaikan"
+                title="Tandai semua alert selesai"
               >
-                ✓ Selesaikan Semua
+                Selesaikan Semua
               </button>
             </div>
           </div>
 
           <div v-if="isLoadingAlerts" class="loading-state">
-            <span class="spinning">🔄</span>
             <p>Memuat daftar peringatan...</p>
           </div>
 
           <div v-else-if="alerts.length === 0" class="empty-state">
-            <div class="empty-icon">🛡️</div>
-            <h4>{{ alertView === 'unread' ? 'Tidak Ada Peringatan Baru' : (alertView === 'active' ? 'Semua Sistem Normal' : 'Belum Ada Riwayat Selesai') }}</h4>
+            <h4>{{ alertView === 'unread' ? 'Tidak Ada Peringatan Baru' : (alertView === 'active' ? 'Semua Normal' : 'Belum Ada Riwayat') }}</h4>
             <p v-if="alertView === 'unread' && (store.stats?.unresolved_alerts ?? 0) > 0">
-              Semua {{ store.stats.unresolved_alerts }} peringatan aktif sudah ditandai dibaca. Buka tab <strong>Semua Aktif</strong> untuk melihatnya.
+              Semua {{ store.stats.unresolved_alerts }} alert aktif sudah dibaca. Lihat tab <strong>Semua Aktif</strong>.
             </p>
-            <p v-else>Tidak ada peringatan redaman optik atau pemutusan TR-069 pada kategori ini.</p>
+            <p v-else>Tidak ada alert pada kategori ini.</p>
           </div>
 
           <div v-else class="alerts-feed">
@@ -133,11 +131,11 @@
               <div class="alert-top">
                 <div class="alert-badge-row">
                   <span :class="['severity-tag', alert.severity]">
-                    {{ alert.severity === 'critical' ? '🚨 Kritis' : (alert.severity === 'warning' ? '⚠️ Peringatan' : 'ℹ️ Info') }}
+                    {{ alert.severity === 'critical' ? 'Kritis' : (alert.severity === 'warning' ? 'Peringatan' : 'Info') }}
                   </span>
                   <span v-if="alert.is_resolved" class="read-state-tag resolved">Selesai</span>
-                  <span v-else-if="alert.is_read" class="read-state-tag read">✓ Dibaca</span>
-                  <span v-else class="read-state-tag unread">● Baru</span>
+                  <span v-else-if="alert.is_read" class="read-state-tag read">Dibaca</span>
+                  <span v-else class="read-state-tag unread">Baru</span>
                   <span class="alert-time">{{ formatTime(alert.created_at) }}</span>
                 </div>
                 <div class="alert-actions">
@@ -145,7 +143,7 @@
                     v-if="alert.device?.id"
                     class="btn-view-device"
                     @click="emit('open-device', alert.device)"
-                    title="Buka panel detail ONT ini"
+                    title="Buka detail ONT"
                   >
                     Lihat ONT &rarr;
                   </button>
@@ -153,17 +151,17 @@
                     v-if="!alert.is_resolved && !alert.is_read"
                     class="btn-mark-read"
                     @click="handleMarkRead(alert.id)"
-                    title="Tandai sudah dibaca (tetap aktif supaya tidak muncul ulang otomatis)"
+                    title="Tandai sudah dibaca"
                   >
-                    👁 Dibaca
+                    Dibaca
                   </button>
                   <button
                     v-if="!alert.is_resolved"
                     class="btn-resolve"
                     @click="handleResolve(alert.id)"
-                    title="Tandai Selesai (gunakan saat gangguan sudah diperbaiki)"
+                    title="Tandai selesai"
                   >
-                    ✓ Selesai
+                    Selesai
                   </button>
                 </div>
               </div>
@@ -207,16 +205,13 @@
         <!-- TAB 2: SPEKTRUM REDAMAN OPTIK -->
         <div v-if="activeTab === 'spectrum'" class="tab-pane fade-in">
           <div class="spectrum-intro">
-            <h4>Distribusi Kualitas Sinyal Optik (RX Power Spectrum)</h4>
-            <p>
-              Analisis kesehatan jaringan fiber optik berdasarkan daya terima yang dilaporkan modem seluruh pelanggan.
-            </p>
+            <h4>Distribusi Sinyal Optik (RX Power)</h4>
+            <p>Sebaran daya terima optik dari seluruh ONT.</p>
           </div>
 
           <div class="spectrum-cards-grid" v-if="analytics?.rx_spectrum">
             <!-- Sangat Bagus -->
             <div class="spectrum-card card-excellent">
-              <div class="card-icon">💎</div>
               <div class="card-metric">
                 <span class="metric-val">{{ analytics.rx_spectrum.excellent || 0 }}</span>
                 <span class="metric-lbl">Sangat Bagus (-15 s/d -20 dBm)</span>
@@ -229,7 +224,6 @@
 
             <!-- Bagus -->
             <div class="spectrum-card card-good">
-              <div class="card-icon">⚡</div>
               <div class="card-metric">
                 <span class="metric-val">{{ analytics.rx_spectrum.good || 0 }}</span>
                 <span class="metric-lbl">Bagus (-20..-25 / -8..-15 dBm)</span>
@@ -242,10 +236,9 @@
 
             <!-- Batas Waspada -->
             <div class="spectrum-card card-warning">
-              <div class="card-icon">⚠️</div>
               <div class="card-metric">
                 <span class="metric-val">{{ analytics.rx_spectrum.warning || 0 }}</span>
-                <span class="metric-lbl">Batas Waspada (-25..-27 / -4..-8 dBm)</span>
+                <span class="metric-lbl">Waspada (-25..-27 / -4..-8 dBm)</span>
               </div>
               <div class="spectrum-bar">
                 <div class="spectrum-fill bg-amber" :style="{ width: getSpectrumPercent(analytics.rx_spectrum.warning) + '%' }"></div>
@@ -255,7 +248,6 @@
 
             <!-- Kritis -->
             <div class="spectrum-card card-critical">
-              <div class="card-icon">🚨</div>
               <div class="card-metric">
                 <span class="metric-val">{{ analytics.rx_spectrum.critical || 0 }}</span>
                 <span class="metric-lbl">Kritis (&lt; -27 / &gt; -4 dBm)</span>
@@ -289,7 +281,7 @@
               <tbody>
                 <tr v-for="area in analytics.areas" :key="area.area">
                   <td>
-                    <div class="area-name">📍 {{ area.area }}</div>
+                    <div class="area-name">{{ area.area }}</div>
                   </td>
                   <td>{{ area.total }}</td>
                   <td>
@@ -335,6 +327,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useAcsStore } from '../stores/acsStore'
+import { useAndroidBack } from '../composables/useAndroidBack'
 import { useAuthStore } from '../stores/authStore'
 
 const props = defineProps({
@@ -345,6 +338,8 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'updated', 'open-device'])
+
+useAndroidBack(() => props.show, () => close())
 const store = useAcsStore()
 const auth = useAuthStore()
 
@@ -1064,5 +1059,42 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+}
+
+@media (max-width: 768px) {
+  .modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .analytics-modal {
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .modal-header {
+    padding: calc(12px + var(--safe-top)) 14px 12px;
+  }
+  .modal-body {
+    padding: 14px 12px;
+    overscroll-behavior: contain;
+  }
+  .spectrum-cards-grid {
+    grid-template-columns: 1fr;
+  }
+  .areas-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .areas-table {
+    min-width: 520px;
+  }
+  .modal-footer {
+    padding: 12px 14px calc(12px + var(--safe-bottom));
+  }
+  .modal-footer button {
+    min-height: 44px;
+    width: 100%;
+  }
 }
 </style>
