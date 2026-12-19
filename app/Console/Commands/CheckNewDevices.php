@@ -11,7 +11,7 @@ class CheckNewDevices extends Command
 
     public function handle()
     {
-        $genieUrl = rtrim(env('GENIEACS_NBI_URL', 'http://genieacs:7557'), '/');
+        $genieUrl = rtrim(config('services.genieacs.url', 'http://genieacs:7557'), '/');
         
         $this->info("Mengambil 10 perangkat terakhir yang melapor ke GenieACS...");
         

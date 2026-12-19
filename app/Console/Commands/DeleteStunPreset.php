@@ -12,7 +12,7 @@ class DeleteStunPreset extends Command
 
     public function handle()
     {
-        $genieUrl = rtrim(env('GENIEACS_NBI_URL', 'http://genieacs:7557'), '/');
+        $genieUrl = rtrim(config('services.genieacs.url', 'http://genieacs:7557'), '/');
         $presets = ["00_SET_FAST_INFORM", "00_SET_FAST_INFORM_AND_STUN"];
 
         foreach ($presets as $presetId) {

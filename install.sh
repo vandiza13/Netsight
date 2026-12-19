@@ -50,11 +50,38 @@ if [ ! -f .env ]; then
     cp .env.example .env
 fi
 
-# Memasukkan lisensi ke dalam file .env
-echo "LICENSE_KEY=${LICENSE_KEY}" >> .env
+set_env_var() {
+    local key="$1"
+    local val="$2"
+    if grep -q "^${key}=" .env; then
+        sed -i "s|^${key}=.*|${key}=${val}|" .env
+    else
+        echo "${key}=${val}" >> .env
+    fi
+}
 
-# Memberikan izin baca/tulis penuh ke .env agar bisa diperbarui via UI (di dalam container Alpine)
-chmod 666 .env
+get_env_var() {
+    local key="$1"
+    grep -m1 "^${key}=" .env 2>/dev/null | cut -d'=' -f2- || true
+}
+
+# Memasukkan lisensi ke dalam file .env secara idempotent (tidak duplikat saat rerun)
+set_env_var "LICENSE_KEY" "${LICENSE_KEY}"
+
+# Pastikan secret GenieACS & VPN tidak pernah memakai nilai default statis
+if [ -z "$(get_env_var GENIEACS_NBI_SECRET)" ] || [ "$(get_env_var GENIEACS_NBI_SECRET)" = "netsight_genieacs_secret_key" ]; then
+    set_env_var "GENIEACS_NBI_SECRET" "$(openssl rand -hex 24)"
+fi
+if [ -z "$(get_env_var GENIEACS_UI_JWT_SECRET)" ] || [ "$(get_env_var GENIEACS_UI_JWT_SECRET)" = "netsight_genieacs_secret_key" ]; then
+    set_env_var "GENIEACS_UI_JWT_SECRET" "$(openssl rand -hex 24)"
+fi
+if [ -z "$(get_env_var VPN_API_TOKEN)" ]; then
+    set_env_var "VPN_API_TOKEN" "$(openssl rand -hex 32)"
+fi
+
+# Gunakan permission ketat (aplikasi tidak lagi menulis .env; lisensi web disimpan di storage/app/license.key)
+chown 0:82 .env 2>/dev/null || true
+chmod 640 .env
 
 # ====== TAMBAHAN WAJIB UNTUK SECRETS ======
 echo "[4.5/5] Menyiapkan Kunci Keamanan (Secrets)..."
@@ -73,18 +100,9 @@ fi
 if [ ! -f vpn_api_token ]; then
     openssl rand -hex 32 > vpn_api_token
 fi
+chmod 600 db_password redis_password app_key vpn_api_token 2>/dev/null || true
 cd ../..
 # ==========================================
-
-set_env_var() {
-    local key="$1"
-    local val="$2"
-    if grep -q "^${key}=" .env; then
-        sed -i "s|^${key}=.*|${key}=${val}|" .env
-    else
-        echo "${key}=${val}" >> .env
-    fi
-}
 
 echo ""
 echo "Pilih Mode Deployment Netsight:"
@@ -134,7 +152,7 @@ fi
 echo "================================================="
 echo " NETSIGHT BERHASIL DIINSTAL!                     "
 echo " Akses aplikasi Anda melalui browser:            "
-echo " http://$(curl -s ifconfig.me)                   "
+echo " http://$(curl -fsS --max-time 5 ifconfig.me 2>/dev/null || echo '<IP_SERVER_ANDA>')                   "
 echo " Gunakan Akun Default:                           "
 echo " Email: admin@netsight.xyz                       "
 echo " Password: admin                                 "

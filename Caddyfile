@@ -22,19 +22,19 @@
     encode gzip
 
     # Laravel PHP-FPM — handles try_files + SCRIPT_FILENAME automatically
-    php_fastcgi app:9000
+    php_fastcgi {$PHP_UPSTREAM:app:9000}
 
     file_server
 
     log {
-        output file /var/log/caddy/access.log
+        output stdout
         format json
     }
 }
 
 :9090 {
     # ACS CWMP SaaS Tenant Routing
-    reverse_proxy genieacs:7547 {
+    reverse_proxy {$GENIEACS_CWMP_UPSTREAM:genieacs:7547} {
         header_up X-Forwarded-Host {host}
         header_up X-Real-IP {remote}
         flush_interval -1

@@ -1,7 +1,13 @@
 FROM alpine:3.20
 
+ARG VPN_VERSION=1.0.0
+
 LABEL maintainer="NETSIGHT Team"
+LABEL version="${VPN_VERSION}"
+LABEL org.opencontainers.image.version="${VPN_VERSION}"
 LABEL description="Netsight Built-in Dual-Engine VPN (WireGuard ROS v7 + OpenVPN TCP ROS v6)"
+
+ENV VPN_VERSION="${VPN_VERSION}"
 
 RUN apk add --no-cache \
     wireguard-tools \

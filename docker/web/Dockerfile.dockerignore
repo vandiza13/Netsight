@@ -1,0 +1,7 @@
+*
+!Caddyfile
+!VERSION
+!public/
+public/hot
+public/storage
+public/test_snmp.php

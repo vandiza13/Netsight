@@ -13,6 +13,15 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Application Version & Mode
+    |--------------------------------------------------------------------------
+    | Single source of truth untuk versi aplikasi (dibaca dari file VERSION).
+    */
+    'version' => env('APP_VERSION', trim((string) @file_get_contents(base_path('VERSION'))) ?: '3.0.0'),
+    'demo_mode' => filter_var(env('SHOW_DEMO_BUTTON', false), FILTER_VALIDATE_BOOLEAN),
+
+    /*
+    |--------------------------------------------------------------------------
     | Torch Engine Configuration
     |--------------------------------------------------------------------------
     | Guardrail untuk sesi Torch yang menyentuh router produksi.
@@ -159,6 +168,15 @@ return [
         'bulk_chunk_size' => (int) env('NETSIGHT_ACS_BULK_CHUNK_SIZE', 25),
         'bulk_delay_ms' => (int) env('NETSIGHT_ACS_BULK_DELAY_MS', 100),
         'bulk_consecutive_failure_limit' => (int) env('NETSIGHT_ACS_BULK_CB_LIMIT', 5),
+
+        // Fallback env untuk notifikasi ACS (utama tetap dari tabel acs_notification_configs)
+        'telegram_bot_token' => env('ACS_TELEGRAM_BOT_TOKEN'),
+        'telegram_chat_id' => env('ACS_TELEGRAM_CHAT_ID'),
+        'notifications' => [
+            'whatsapp_endpoint' => env('ACS_WHATSAPP_ENDPOINT'),
+            'whatsapp_api_key' => env('ACS_WHATSAPP_API_KEY'),
+            'whatsapp_target_number' => env('ACS_WHATSAPP_TARGET'),
+        ],
     ],
 
     /*

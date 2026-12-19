@@ -4,23 +4,73 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*.*.*'
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Target Environment to Deploy'
+        description: 'Target Environment / Action'
         required: true
         default: 'demo'
         type: choice
         options:
           - demo
           - production
-          - onpremise
+          - release
+      canary_tenant:
+        description: 'Optional canary tenant slug for production rollout'
+        required: false
+        default: ''
+        type: string
+      include_offline_bundle:
+        description: 'Build compressed offline bundle (.tar.zst)'
+        required: false
+        default: false
+        type: boolean
+      min_from_version:
+        description: 'Minimum version compatible for in-place update'
+        required: false
+        default: '3.0.0'
+        type: string
+      requires_acs_setup:
+        description: 'Flag manifest to run netsight:setup-acs after update'
+        required: false
+        default: false
+        type: boolean
+      requires_vpn_restart:
+        description: 'Force rebuild/restart flag for netsight-vpn image'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_OWNER: vandiza13
+  APP_IMAGE_NAME: ghcr.io/vandiza13/netsight-app
+  WEB_IMAGE_NAME: ghcr.io/vandiza13/netsight-web
+  VPN_IMAGE_NAME: ghcr.io/vandiza13/netsight-vpn
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Build Once (app + web + conditional vpn) -> push immutable sha-* tags
+  # ---------------------------------------------------------------------------
   build:
-    name: Build Application
+    name: Build Immutable Images
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    outputs:
+      app_version: ${{ steps.meta.outputs.app_version }}
+      vpn_version: ${{ steps.meta.outputs.vpn_version }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+      channel: ${{ steps.meta.outputs.channel }}
+      app_digest: ${{ steps.build_app.outputs.digest }}
+      web_digest: ${{ steps.build_web.outputs.digest }}
+      vpn_digest: ${{ steps.vpn_result.outputs.digest }}
+      vpn_rebuilt: ${{ steps.vpn_check.outputs.rebuild }}
+      build_bundle: ${{ steps.meta.outputs.build_bundle }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -32,12 +82,47 @@ jobs:
           path: packages/vandiza/netsight-core
           token: ${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
 
+      - name: Resolve Version & Release Metadata
+        id: meta
+        run: |
+          set -e
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          VPN_VERSION="$(tr -d '[:space:]' < docker/vpn/VERSION)"
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            APP_VERSION="${GITHUB_REF_NAME#v}"
+            CHANNEL="stable"
+            BUILD_BUNDLE="true"
+          else
+            APP_VERSION="$(tr -d '[:space:]' < VERSION)"
+            if [[ "${{ github.event.inputs.environment }}" == "production" || "${{ github.event.inputs.environment }}" == "release" ]]; then
+              CHANNEL="stable"
+            else
+              CHANNEL="beta"
+            fi
+            if [[ "${{ github.event.inputs.environment }}" == "release" || "${{ github.event.inputs.include_offline_bundle }}" == "true" ]]; then
+              BUILD_BUNDLE="true"
+            else
+              BUILD_BUNDLE="false"
+            fi
+          fi
+
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "vpn_version=${VPN_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "build_bundle=${BUILD_BUNDLE}" >> "$GITHUB_OUTPUT"
+          echo "Building APP=${APP_VERSION} VPN=${VPN_VERSION} SHA=${SHORT_SHA} CHANNEL=${CHANNEL} BUNDLE=${BUILD_BUNDLE}"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
 
-      - name: Install Dependencies & Build JS Assets
+      - name: Install Dependencies & Build Frontend Assets
+        env:
+          VITE_APP_VERSION: ${{ steps.meta.outputs.app_version }}
         run: |
           npm ci
           npm run build
@@ -45,57 +130,394 @@ jobs:
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
-          registry: ghcr.io
+          registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+      - name: Build and push netsight-app (sha tag)
+        id: build_app
+        uses: docker/build-push-action@v6
         with:
           context: .
+          file: Dockerfile
+          target: final
           push: true
-          tags: ghcr.io/vandiza13/netsight-app:latest
+          tags: ${{ env.APP_IMAGE_NAME }}:sha-${{ steps.meta.outputs.short_sha }}
           build-args: |
-            GITHUB_TOKEN=${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
+            APP_VERSION=${{ steps.meta.outputs.app_version }}
+          cache-from: type=gha,scope=netsight-app
+          cache-to: type=gha,scope=netsight-app,mode=max
 
+      - name: Build and push netsight-web (sha tag)
+        id: build_web
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/web/Dockerfile
+          push: true
+          tags: ${{ env.WEB_IMAGE_NAME }}:sha-${{ steps.meta.outputs.short_sha }}
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.app_version }}
+          cache-from: type=gha,scope=netsight-web
+          cache-to: type=gha,scope=netsight-web,mode=max
+
+      - name: Check whether netsight-vpn image needs rebuild
+        id: vpn_check
+        run: |
+          VPN_TAG="${{ env.VPN_IMAGE_NAME }}:${{ steps.meta.outputs.vpn_version }}"
+          FORCE="${{ github.event.inputs.requires_vpn_restart }}"
+          if [[ "$FORCE" == "true" ]]; then
+            echo "rebuild=true" >> "$GITHUB_OUTPUT"
+          elif docker buildx imagetools inspect "$VPN_TAG" >/dev/null 2>&1; then
+            echo "VPN image $VPN_TAG already exists — reusing without rebuild."
+            EXISTING_DIGEST="$(docker buildx imagetools inspect "$VPN_TAG" | awk '/^Digest:/{print $2; exit}')"
+            echo "rebuild=false" >> "$GITHUB_OUTPUT"
+            echo "existing_digest=${EXISTING_DIGEST}" >> "$GITHUB_OUTPUT"
+          else
+            echo "VPN image $VPN_TAG not found — building new VPN image."
+            echo "rebuild=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and push netsight-vpn (conditional)
+        id: build_vpn
+        if: steps.vpn_check.outputs.rebuild == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./docker/vpn
+          file: docker/vpn/Dockerfile
+          push: true
+          tags: |
+            ${{ env.VPN_IMAGE_NAME }}:${{ steps.meta.outputs.vpn_version }}
+            ${{ env.VPN_IMAGE_NAME }}:sha-${{ steps.meta.outputs.short_sha }}
+          build-args: |
+            VPN_VERSION=${{ steps.meta.outputs.vpn_version }}
+          cache-from: type=gha,scope=netsight-vpn
+          cache-to: type=gha,scope=netsight-vpn,mode=max
+
+      - name: Resolve final VPN digest
+        id: vpn_result
+        run: |
+          if [[ "${{ steps.vpn_check.outputs.rebuild }}" == "true" ]]; then
+            echo "digest=${{ steps.build_vpn.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "digest=${{ steps.vpn_check.outputs.existing_digest }}" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ---------------------------------------------------------------------------
+  # 2. Smoke Test Gate (compose validation, image hygiene, full boot, /up)
+  # ---------------------------------------------------------------------------
+  smoke-test:
+    name: Smoke Test & Hygiene Gate
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate Compose Templates
+        run: |
+          set -e
+          touch .env .env.prod
+          mkdir -p docker/secrets
+          for s in db_password redis_password app_key grafana_password vpn_api_token; do
+            echo "dummy-secret" > "docker/secrets/$s"
+          done
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.prod.yml config -q
+          docker compose -f docker-compose.onpremise.yml config -q
+          APP_IMAGE=x TENANT_NAME=t TENANT_IP=172.20.0.10 \
+            docker compose -f docker/templates/docker-compose.tenant.yml config -q
+          APP_IMAGE=x WEB_IMAGE=y TENANT_NAME=t TENANT_IP=172.20.0.10 TENANT_WEB_IP=172.20.0.11 \
+            docker compose -f docker/templates/docker-compose.tenant-immutable.yml config -q
+          echo "All Compose templates valid."
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Pull built images by digest
+        env:
+          APP_REF: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
+          WEB_REF: ${{ env.WEB_IMAGE_NAME }}@${{ needs.build.outputs.web_digest }}
+        run: |
+          docker pull "$APP_REF"
+          docker pull "$WEB_REF"
+
+      - name: Verify Image Hygiene (no secrets/debug scripts/git)
+        env:
+          APP_REF: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
+          WEB_REF: ${{ env.WEB_IMAGE_NAME }}@${{ needs.build.outputs.web_digest }}
+        run: |
+          set -e
+          docker run --rm --entrypoint sh "$APP_REF" -c '
+            for f in .env .git debug_acs.php debug_demo.php reset.php public/test_snmp.php; do
+              if [ -e "/var/www/html/$f" ]; then
+                echo "FAIL: Forbidden path found in netsight-app: $f"
+                exit 1
+              fi
+            done
+            test -f /var/www/html/VERSION
+            test -f /var/www/html/public/build/manifest.json
+            echo "netsight-app hygiene OK."
+          '
+          docker run --rm --entrypoint sh "$WEB_REF" -c '
+            for f in hot test_snmp.php; do
+              if [ -e "/var/www/html/public/$f" ]; then
+                echo "FAIL: Forbidden path found in netsight-web: public/$f"
+                exit 1
+              fi
+            done
+            test -f /var/www/html/public/build/manifest.json
+            test -f /etc/caddy/Caddyfile
+            echo "netsight-web hygiene OK."
+          '
+
+      - name: Boot Disposable Stack & Run Smoke Checks
+        env:
+          APP_REF: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
+          WEB_REF: ${{ env.WEB_IMAGE_NAME }}@${{ needs.build.outputs.web_digest }}
+        run: |
+          set -e
+          APP_KEY="base64:$(openssl rand -base64 32)"
+          DB_PASS="$(openssl rand -hex 16)"
+          REDIS_PASS="$(openssl rand -hex 16)"
+
+          docker network create netsight-smoke
+          docker run -d --name smoke-db --network netsight-smoke --network-alias db \
+            -e POSTGRES_DB=netsight -e POSTGRES_USER=netsight -e POSTGRES_PASSWORD="$DB_PASS" \
+            postgres:17-alpine
+          docker run -d --name smoke-redis --network netsight-smoke --network-alias redis \
+            redis:7.4-alpine redis-server --requirepass "$REDIS_PASS"
+
+          for i in $(seq 1 20); do
+            docker exec smoke-db pg_isready -U netsight >/dev/null 2>&1 && break
+            sleep 2
+          done
+
+          docker run -d --name smoke-app --network netsight-smoke --network-alias app \
+            -e APP_NAME=NETSIGHT \
+            -e APP_ENV=testing \
+            -e APP_DEBUG=false \
+            -e APP_URL=http://127.0.0.1:18080 \
+            -e APP_KEY="$APP_KEY" \
+            -e DB_CONNECTION=pgsql \
+            -e DB_HOST=db \
+            -e DB_PORT=5432 \
+            -e DB_DATABASE=netsight \
+            -e DB_USERNAME=netsight \
+            -e DB_PASSWORD="$DB_PASS" \
+            -e REDIS_CLIENT=phpredis \
+            -e REDIS_HOST=redis \
+            -e REDIS_PORT=6379 \
+            -e REDIS_PASSWORD="$REDIS_PASS" \
+            -e CACHE_STORE=redis \
+            -e QUEUE_CONNECTION=redis \
+            -e SESSION_DRIVER=redis \
+            -e PHP_FPM_PM=dynamic \
+            -e PHP_FPM_MAX_CHILDREN=4 \
+            "$APP_REF"
+
+          docker run -d --name smoke-web --network netsight-smoke \
+            -p 127.0.0.1:18080:80 \
+            -e PHP_UPSTREAM=app:9000 \
+            "$WEB_REF"
+
+          sleep 6
+          docker exec smoke-app php artisan migrate --force
+          docker exec smoke-app php artisan db:seed --class=TenantInitialSeeder --force
+          docker exec smoke-app php artisan config:cache
+          docker exec smoke-app php artisan route:cache
+          docker exec smoke-app php artisan view:cache
+
+          docker exec smoke-app supervisorctl status
+
+          UP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/up)"
+          echo "/up HTTP status: $UP_CODE"
+          test "$UP_CODE" = "200"
+
+          ASSET_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/build/manifest.json)"
+          echo "/build/manifest.json HTTP status: $ASSET_CODE"
+          test "$ASSET_CODE" = "200"
+
+          LIC_BODY="$(curl -sS -w '\n%{http_code}' http://127.0.0.1:18080/api/settings/license-check)"
+          LIC_CODE="$(echo "$LIC_BODY" | tail -n1)"
+          echo "/api/settings/license-check HTTP status (unlicensed): $LIC_CODE"
+          test "$LIC_CODE" = "403"
+          echo "$LIC_BODY" | grep -q "LICENSE_EXPIRED"
+
+          echo "All smoke checks PASSED."
+
+      - name: Cleanup Disposable Smoke Stack
+        if: always()
+        run: |
+          docker logs smoke-app --tail 40 2>/dev/null || true
+          docker rm -f smoke-web smoke-app smoke-redis smoke-db >/dev/null 2>&1 || true
+          docker network rm netsight-smoke >/dev/null 2>&1 || true
+
+  # ---------------------------------------------------------------------------
+  # 3. Promote Tested Digests & Publish Manifest (+ Optional Offline Bundle)
+  # ---------------------------------------------------------------------------
+  promote-and-release:
+    name: Promote Tags & Generate Release Manifest
+    runs-on: ubuntu-latest
+    needs: [build, smoke-test]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Promote Tested Digests to Channel & SemVer Tags
+        env:
+          APP_SRC: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
+          WEB_SRC: ${{ env.WEB_IMAGE_NAME }}@${{ needs.build.outputs.web_digest }}
+          APP_VER: ${{ needs.build.outputs.app_version }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+        run: |
+          set -e
+          docker buildx imagetools create -t "${{ env.APP_IMAGE_NAME }}:${CHANNEL}" "$APP_SRC"
+          docker buildx imagetools create -t "${{ env.WEB_IMAGE_NAME }}:${CHANNEL}" "$WEB_SRC"
+
+          if [[ "$CHANNEL" == "stable" ]]; then
+            docker buildx imagetools create -t "${{ env.APP_IMAGE_NAME }}:${APP_VER}" "$APP_SRC"
+            docker buildx imagetools create -t "${{ env.WEB_IMAGE_NAME }}:${APP_VER}" "$WEB_SRC"
+            docker buildx imagetools create -t "${{ env.APP_IMAGE_NAME }}:latest" "$APP_SRC"
+            docker buildx imagetools create -t "${{ env.WEB_IMAGE_NAME }}:latest" "$WEB_SRC"
+          fi
+
+      - name: Build Optional Offline Bundle (.tar.zst)
+        if: needs.build.outputs.build_bundle == 'true'
+        env:
+          APP_SRC: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
+          WEB_SRC: ${{ env.WEB_IMAGE_NAME }}@${{ needs.build.outputs.web_digest }}
+          VPN_SRC: ${{ env.VPN_IMAGE_NAME }}@${{ needs.build.outputs.vpn_digest }}
+          APP_VER: ${{ needs.build.outputs.app_version }}
+          VPN_VER: ${{ needs.build.outputs.vpn_version }}
+        run: |
+          set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq zstd
+          mkdir -p dist
+          docker pull "$APP_SRC"
+          docker pull "$WEB_SRC"
+          docker pull "$VPN_SRC"
+          docker tag "$APP_SRC" "${{ env.APP_IMAGE_NAME }}:${APP_VER}"
+          docker tag "$WEB_SRC" "${{ env.WEB_IMAGE_NAME }}:${APP_VER}"
+          docker tag "$VPN_SRC" "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}"
+
+          BUNDLE_FILE="dist/netsight-bundle-${APP_VER}.tar.zst"
+          docker save \
+            "${{ env.APP_IMAGE_NAME }}:${APP_VER}" \
+            "${{ env.WEB_IMAGE_NAME }}:${APP_VER}" \
+            "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}" \
+            | zstd -T0 -6 -o "$BUNDLE_FILE"
+          ls -lh "$BUNDLE_FILE"
+
+      - name: Generate Release Manifest & SHA256SUMS
+        run: |
+          set -e
+          mkdir -p dist
+          APP_VER="${{ needs.build.outputs.app_version }}"
+          VPN_VER="${{ needs.build.outputs.vpn_version }}"
+          BUNDLE_ARGS=""
+          if [[ -f "dist/netsight-bundle-${APP_VER}.tar.zst" ]]; then
+            BUNDLE_ARGS="--offline-bundle dist/netsight-bundle-${APP_VER}.tar.zst --offline-bundle-url https://github.com/vandiza13/Netsight/releases/download/v${APP_VER}/netsight-bundle-${APP_VER}.tar.zst"
+          fi
+
+          python3 deploy/scripts/generate-manifest.py \
+            --version "$APP_VER" \
+            --vpn-version "$VPN_VER" \
+            --channel "${{ needs.build.outputs.channel }}" \
+            --commit-sha "${{ needs.build.outputs.short_sha }}" \
+            --min-from-version "${{ github.event.inputs.min_from_version || '3.0.0' }}" \
+            --requires-acs-setup "${{ github.event.inputs.requires_acs_setup || 'false' }}" \
+            --requires-vpn-restart "${{ needs.build.outputs.vpn_rebuilt }}" \
+            --app-image "${{ env.APP_IMAGE_NAME }}:${APP_VER}@${{ needs.build.outputs.app_digest }}" \
+            --web-image "${{ env.WEB_IMAGE_NAME }}:${APP_VER}@${{ needs.build.outputs.web_digest }}" \
+            --vpn-image "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}@${{ needs.build.outputs.vpn_digest }}" \
+            $BUNDLE_ARGS \
+            --output dist/release-manifest.json \
+            --checksums-output dist/SHA256SUMS
+
+          cat dist/release-manifest.json
+          cat dist/SHA256SUMS
+
+      - name: Upload Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: netsight-release-${{ needs.build.outputs.app_version }}-${{ needs.build.outputs.channel }}
+          path: dist/*
+          retention-days: 30
+
+      - name: Publish GitHub Release (on SemVer tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*
+
+  # ---------------------------------------------------------------------------
+  # 4. Deploy Mode 1: Demo (VPS A) — only recreates app + web, never db/redis
+  # ---------------------------------------------------------------------------
   deploy-demo:
     name: Deploy to VPS A (Demo)
     runs-on: ubuntu-latest
-    needs: build
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'demo')
+    needs: [build, smoke-test, promote-and-release]
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'demo')
     steps:
-      - name: Pull Image & Restart VPS A Services
+      - name: Pull Immutable Images & Update Demo App/Web
         uses: appleboy/ssh-action@v1.0.3
         env:
           GITHUB_TOKEN: ${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
+          APP_REF: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
+          WEB_REF: ${{ env.WEB_IMAGE_NAME }}@${{ needs.build.outputs.web_digest }}
+          APP_VER: ${{ needs.build.outputs.app_version }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: GITHUB_TOKEN
+          envs: GITHUB_TOKEN,APP_REF,WEB_REF,APP_VER
           script: |
             set -e
             echo "Login ke GHCR..."
             echo "$GITHUB_TOKEN" | docker login ghcr.io -u vandiza13 --password-stdin
-            echo "Menarik Docker Image terbaru..."
-            docker pull ghcr.io/vandiza13/netsight-app:latest
-            
-            # Me-replace source code di host (jika diperlukan oleh volume) dari dalam image
+
+            echo "Menarik image immutable: $APP_REF dan $WEB_REF..."
+            docker pull "$APP_REF"
+            docker pull "$WEB_REF"
+
             cd /var/www/netsight
-            docker run --rm -v "/var/www/netsight:/mnt" ghcr.io/vandiza13/netsight-app:latest sh -c "cp -R /var/www/html/public /mnt/ && cp -R /var/www/html/resources /mnt/ 2>/dev/null || true"
-            
-            # Tagging agar docker-compose tidak bingung
-            docker tag ghcr.io/vandiza13/netsight-app:latest netsight-app:latest
-            
-            echo "Restarting Docker Compose..."
-            docker compose up -d --force-recreate --no-build
-            
+            docker tag "$APP_REF" netsight-app:latest
+
+            if grep -q "WEB_IMAGE" docker-compose.yml; then
+              echo "Mode immutable (app + web) terdeteksi..."
+              APP_IMAGE="$APP_REF" WEB_IMAGE="$WEB_REF" docker compose up -d --no-build app caddy
+            else
+              echo "Mode legacy terdeteksi — melakukan swap atomik folder public..."
+              rm -rf public.new public.old
+              docker run --rm --user root -v "/var/www/netsight:/mnt" "$WEB_REF" sh -c "cp -r /var/www/html/public /mnt/public.new && chown -R 82:82 /mnt/public.new && chmod -R 755 /mnt/public.new"
+              if [ -d public ]; then mv public public.old; fi
+              mv public.new public
+              rm -rf public.old
+              docker compose up -d --no-build app
+            fi
+
             echo "Waiting for database to be ready..."
-            for i in {1..15}; do docker compose exec -T db pg_isready -U netsight 2>/dev/null && break || sleep 2; done
-            
+            for i in $(seq 1 15); do
+              docker compose exec -T db pg_isready -U netsight >/dev/null 2>&1 && break
+              sleep 2
+            done
+
             docker compose exec -T app mkdir -p /var/www/html/storage/framework/views /var/www/html/storage/framework/cache/data /var/www/html/storage/framework/sessions /var/www/html/storage/logs
             docker compose exec -T app php artisan optimize:clear
             docker compose exec -T app php artisan migrate --force
@@ -103,123 +525,113 @@ jobs:
             docker compose exec -T app php artisan db:seed --class=DemoDataSeeder --force
             docker compose exec -T app php artisan app:warm-demo-sandboxes > /dev/null 2>&1 &
 
+            echo "Deploy Demo v${APP_VER} selesai."
+
+  # ---------------------------------------------------------------------------
+  # 5. Deploy Mode 2: SaaS Multi-Tenant (VPS B) — Canary First + Atomic Fallback
+  # ---------------------------------------------------------------------------
   deploy-production:
-    name: Deploy to VPS B (Production)
+    name: Deploy to VPS B (Production Canary Rollout)
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, smoke-test, promote-and-release]
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'
     steps:
-      - name: Pull Image & Rolling Update Tenants
+      - name: Pull Image & Canary Rolling Update Tenants
         uses: appleboy/ssh-action@v1.0.3
         env:
           GITHUB_TOKEN: ${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
+          APP_REF: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
+          WEB_REF: ${{ env.WEB_IMAGE_NAME }}@${{ needs.build.outputs.web_digest }}
+          APP_VER: ${{ needs.build.outputs.app_version }}
+          CANARY_TENANT: ${{ github.event.inputs.canary_tenant }}
         with:
           host: ${{ secrets.VPS_HOST_PROD }}
           username: ${{ secrets.VPS_USERNAME_PROD }}
           key: ${{ secrets.VPS_SSH_KEY_PROD }}
-          envs: GITHUB_TOKEN
+          envs: GITHUB_TOKEN,APP_REF,WEB_REF,APP_VER,CANARY_TENANT
           script: |
             set -e
             echo "Login ke GHCR..."
             echo "$GITHUB_TOKEN" | docker login ghcr.io -u vandiza13 --password-stdin
-            
-            echo "Menarik Docker Image terbaru..."
-            docker pull ghcr.io/vandiza13/netsight-app:latest
-            
-            # Tagging ke nama image lokal agar konfigurasi tenant tidak perlu diubah
-            docker tag ghcr.io/vandiza13/netsight-app:latest netsight-app:latest
-            docker tag ghcr.io/vandiza13/netsight-app:latest netsight-app:prod
-            
-            for tenant_dir in /var/www/netsight-saas/tenants/*; do
-              if [ -d "$tenant_dir" ] && [ -f "$tenant_dir/docker-compose.yml" ]; then
-                echo "Updating tenant in $tenant_dir"
-                cd "$tenant_dir"
-                
-                # Update folder public dari dalam image terbaru
-                docker run --rm -v "$tenant_dir:/mnt" alpine rm -rf /mnt/public
-                docker run --rm --user root -v "$tenant_dir:/mnt" netsight-app:latest sh -c "cp -r /var/www/html/public /mnt/public && chown -R 82:82 /mnt/public && chmod -R 755 /mnt/public"
-                
-                # Pastikan file .env tenant memiliki permission yang benar jika ada
-                if [ -f "$tenant_dir/.env" ]; then
-                  chmod 666 "$tenant_dir/.env" || true
+
+            echo "Menarik image immutable..."
+            docker pull "$APP_REF"
+            docker pull "$WEB_REF"
+
+            # Compatibility tag untuk template tenant lama
+            docker tag "$APP_REF" netsight-app:latest
+            docker tag "$APP_REF" netsight-app:prod
+
+            BASE_DIR="/var/www/netsight-saas/tenants"
+            TENANTS=""
+            if [ -n "$CANARY_TENANT" ] && [ -f "$BASE_DIR/$CANARY_TENANT/docker-compose.yml" ]; then
+              TENANTS="$CANARY_TENANT"
+            fi
+            for d in "$BASE_DIR"/*; do
+              if [ -d "$d" ] && [ -f "$d/docker-compose.yml" ]; then
+                name="$(basename "$d")"
+                if [ "$name" != "$CANARY_TENANT" ]; then
+                  TENANTS="$TENANTS $name"
                 fi
-                
-                # Restart container dengan image baru
-                docker compose up -d --force-recreate --no-build
-                
-                echo "Menunggu container aplikasi siap..."
-                sleep 5
-                
-                docker compose exec -T app mkdir -p /var/www/html/storage/framework/views /var/www/html/storage/framework/cache/data /var/www/html/storage/framework/sessions /var/www/html/storage/logs
-                docker compose exec -T app php artisan migrate --force
-                docker compose exec -T app php artisan queue:restart
-                docker compose exec -T app php artisan config:cache
-                docker compose exec -T app php artisan route:cache
-                docker compose exec -T app php artisan view:cache
-                docker compose exec -T app chown -R 82:82 /var/www/html/storage /var/www/html/bootstrap/cache || true
               fi
             done
 
-  build-onpremise-release:
-    name: Build & Deploy On-Premise Installer
-    runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'onpremise'
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+            FIRST=true
+            for name in $TENANTS; do
+              tenant_dir="$BASE_DIR/$name"
+              echo "=== Updating tenant: $name (canary=$FIRST) ==="
+              cd "$tenant_dir"
 
-      - name: Checkout Netsight Core
-        uses: actions/checkout@v4
-        with:
-          repository: vandiza13/Netsight-core
-          path: packages/vandiza/netsight-core
-          token: ${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
+              # Simpan referensi versi sebelumnya untuk rollback cepat
+              docker compose ps -q app 2>/dev/null | xargs -r docker inspect --format '{{.Image}}' > .previous_app_image || true
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.2'
+              if [ -f "$tenant_dir/.env" ]; then
+                chown 0:82 "$tenant_dir/.env" 2>/dev/null || true
+                chmod 640 "$tenant_dir/.env" || true
+              fi
 
-      - name: Install yakpro-po (PHP Obfuscator)
-        run: |
-          git clone https://github.com/pk-fr/yakpro-po.git /tmp/yakpro-po
-          cd /tmp/yakpro-po
-          git clone https://github.com/nikic/PHP-Parser.git
-          sudo ln -s /tmp/yakpro-po/yakpro-po.php /usr/local/bin/yakpro-po
-          chmod +x /tmp/yakpro-po/yakpro-po.php
+              if grep -qE '^\s+web:' docker-compose.yml; then
+                echo "Tenant $name memakai mode immutable (app + web)."
+                APP_IMAGE="$APP_REF" WEB_IMAGE="$WEB_REF" docker compose up -d --no-build app web
+              else
+                echo "Tenant $name masih memakai mode legacy — swap atomik folder public (disarankan migrasi ke docker-compose.tenant-immutable.yml)."
+                rm -rf public.new public.old
+                docker run --rm --user root -v "$tenant_dir:/mnt" "$WEB_REF" sh -c "cp -r /var/www/html/public /mnt/public.new && chown -R 82:82 /mnt/public.new && chmod -R 755 /mnt/public.new"
+                if [ -d public ]; then mv public public.old; fi
+                mv public.new public
+                rm -rf public.old
+                APP_IMAGE="$APP_REF" docker compose up -d --force-recreate --no-build app
+              fi
 
-      - name: Obfuscate netsight-core
-        run: |
-          mkdir /tmp/obfuscated_src
-          yakpro-po packages/vandiza/netsight-core/src -o /tmp/obfuscated_src
-          rm -rf packages/vandiza/netsight-core/src
-          
-          # yakpro-po pathing can be highly unpredictable depending on the environment.
-          # We search for a known inner directory ('Jobs') to guarantee we find the root of the obfuscated src.
-          JOBS_DIR=$(find /tmp/obfuscated_src -type d -name "Jobs" | head -n 1)
-          SRC_DIR=$(dirname "$JOBS_DIR")
-          mv "$SRC_DIR" packages/vandiza/netsight-core/src
+              sleep 5
+              docker compose exec -T app mkdir -p /var/www/html/storage/framework/views /var/www/html/storage/framework/cache/data /var/www/html/storage/framework/sessions /var/www/html/storage/logs
+              docker compose exec -T app php artisan migrate --force
+              docker compose exec -T app php artisan queue:restart
+              docker compose exec -T app php artisan config:cache
+              docker compose exec -T app php artisan route:cache
+              docker compose exec -T app php artisan view:cache
+              docker compose exec -T app chown -R 82:82 /var/www/html/storage /var/www/html/bootstrap/cache || true
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+              # Healthcheck gate per tenant (stop segera bila canary gagal!)
+              HEALTH_OK=false
+              for i in $(seq 1 10); do
+                if docker compose exec -T app php -r 'exit(@file_exists("/var/www/html/artisan") ? 0 : 1);' \
+                  && docker compose exec -T app php artisan migrate:status >/dev/null 2>&1; then
+                  HEALTH_OK=true
+                  break
+                fi
+                sleep 2
+              done
 
-      - name: Install Dependencies & Build Frontend
-        run: |
-          npm ci
-          npm run build
+              if [ "$HEALTH_OK" != "true" ]; then
+                echo "ERROR: Healthcheck gagal untuk tenant $name!"
+                if [ "$FIRST" = "true" ]; then
+                  echo "ABORTING rollout karena canary tenant gagal — tenant lain tidak disentuh."
+                fi
+                exit 1
+              fi
 
-      - name: Compress Source Code
-        run: |
-          tar -czf ../netsight-onpremise-latest.tar.gz --exclude=.git --exclude=node_modules --exclude=vendor --exclude=docker-compose.yml .
-          mv ../netsight-onpremise-latest.tar.gz ./netsight-onpremise-latest.tar.gz
-
-      - name: Deploy Installer to VPS A
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USERNAME }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: "netsight-onpremise-latest.tar.gz,install.sh"
-          target: "/var/www/install-netsight"
+              echo "$APP_VER" > .current_version
+              echo "✓ Tenant $name berhasil di-update ke v${APP_VER}"
+              FIRST=false
+            done

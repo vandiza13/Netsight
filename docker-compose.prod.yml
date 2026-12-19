@@ -1,18 +1,20 @@
-version: '3.8'
-
 services:
   app:
     build:
       context: .
-      target: final
-    image: netsight-app:prod
+    image: ${APP_IMAGE:-netsight-app:prod}
     restart: always
     environment:
       - APP_ENV=production
       - APP_DEBUG=false
+      - RUN_HORIZON=false
+      - RUN_SCHEDULER=true
+      - PHP_FPM_PM=${PHP_FPM_PM:-dynamic}
+      - PHP_FPM_MAX_CHILDREN=${PHP_FPM_MAX_CHILDREN:-12}
     env_file:
       - .env.prod
     volumes:
+      - storage_app:/var/www/html/storage/app
       - ./storage/logs:/var/www/html/storage/logs
       - ./storage/app/geoip:/var/www/html/storage/app/geoip:ro # Mount MMDB locally
       - vpn_sock:/run/netsight-vpn
@@ -30,7 +32,7 @@ services:
           memory: 1G
 
   db:
-    image: postgres:18-alpine
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
     restart: always
     environment:
       - POSTGRES_DB=netsight
@@ -49,11 +51,11 @@ services:
       retries: 5
 
   redis:
-    image: redis:8.6-alpine
+    image: ${REDIS_IMAGE:-redis:7.4-alpine}
     restart: always
     command: redis-server --requirepass-file /run/secrets/redis_password
     ports:
-      - "6379:6379" # Exposed for tenant containers connecting via host IP (protected by requirepass)
+      - "${REDIS_BIND_ADDR:-127.0.0.1}:6379:6379" # Bind localhost/private bridge only (never 0.0.0.0)
     volumes:
       - redisdata:/data
     networks:
@@ -67,11 +69,15 @@ services:
       retries: 5
 
   horizon:
-    image: netsight-app:prod
+    image: ${APP_IMAGE:-netsight-app:prod}
     restart: always
     command: php artisan horizon
     env_file:
       - .env.prod
+    volumes:
+      - storage_app:/var/www/html/storage/app
+      - ./storage/logs:/var/www/html/storage/logs
+      - ./storage/app/geoip:/var/www/html/storage/app/geoip:ro
     depends_on:
       - app
       - redis
@@ -109,7 +115,7 @@ services:
     environment:
       - GENIEACS_MONGODB_CONNECTION_URL=mongodb://mongodb:27017/genieacs
       - GENIEACS_EXT_DIR=/opt/genieacs/ext
-      - GENIEACS_UI_JWT_SECRET=netsight_genieacs_secret_key
+      - GENIEACS_UI_JWT_SECRET=${GENIEACS_UI_JWT_SECRET:-change-me-in-env}
       - GENIEACS_CWMP_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-cwmp-access.log
       - GENIEACS_NBI_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-nbi-access.log
       - GENIEACS_FS_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-fs-access.log
@@ -124,14 +130,16 @@ services:
           memory: 256M
 
   caddy:
-    image: caddy:2-alpine
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+    image: ${WEB_IMAGE:-netsight-web:prod}
     restart: always
     ports:
       - "80:80"
       - "443:443"
       - "9090:9090"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
@@ -153,7 +161,7 @@ services:
     image: grafana/grafana:latest
     restart: always
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - grafana_data:/var/lib/grafana
     environment:
@@ -168,6 +176,7 @@ services:
   vpn:
     build:
       context: ./docker/vpn
+    image: ${VPN_IMAGE:-netsight-vpn:prod}
     container_name: netsight-vpn
     profiles:
       - vpn
@@ -209,6 +218,7 @@ volumes:
   genieacs_logs:
   vpn_data:
   vpn_sock:
+  storage_app:
 
 networks:
   netsight:

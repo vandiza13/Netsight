@@ -1,23 +1,28 @@
-version: '3.8'
 services:
   app:
-    image: netsight-app:latest
+    image: ${APP_IMAGE:-netsight-app:latest}
     container_name: netsight_tenant_${TENANT_NAME}
     restart: unless-stopped
+    environment:
+      - PHP_FPM_PM=${TENANT_FPM_PM:-dynamic}
+      - PHP_FPM_MAX_CHILDREN=${TENANT_FPM_MAX_CHILDREN:-4}
+      - PHP_FPM_START_SERVERS=1
+      - PHP_FPM_MIN_SPARE_SERVERS=1
+      - PHP_FPM_MAX_SPARE_SERVERS=2
     env_file:
       - .env
     volumes:
       - ./storage:/var/www/html/storage
-      - ./.env:/var/www/html/.env
+      - ./.env:/var/www/html/.env:ro
     networks:
       netsight_shared_net:
         ipv4_address: ${TENANT_IP}
     deploy:
       resources:
         limits:
-          memory: 160M
+          memory: ${TENANT_MEMORY_LIMIT:-256M}
         reservations:
-          memory: 64M
+          memory: ${TENANT_MEMORY_RESERVATION:-96M}
 
 networks:
   netsight_shared_net:

@@ -14,7 +14,7 @@ class DebugAcsDevice extends Command
     {
         $genieacsId = $this->argument('genieacs_id');
         $encodedId = rawurlencode($genieacsId);
-        $genieUrl = rtrim(env('GENIEACS_NBI_URL', 'http://genieacs:7557'), '/');
+        $genieUrl = rtrim(config('services.genieacs.url', 'http://genieacs:7557'), '/');
 
         $this->info("Fetching device data for: $genieacsId");
         

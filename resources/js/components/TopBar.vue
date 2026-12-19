@@ -9,7 +9,7 @@
       </button>
       <h1 class="topbar__title">
         <span class="topbar__brand">NET</span><span class="topbar__brand topbar__brand--accent">SIGHT</span>
-        <span class="topbar__version">v3.0</span>
+        <span class="topbar__version">v{{ appVersion }}</span>
       </h1>
     </div>
 
@@ -90,6 +90,7 @@ defineEmits<{
 
 const auth = useAuthStore()
 const router = useRouter()
+const appVersion = import.meta.env.VITE_APP_VERSION || '3.0.0'
 
 const dropdownOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)

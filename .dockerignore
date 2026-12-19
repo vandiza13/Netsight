@@ -1,0 +1,76 @@
+# Version control & CI
+.git
+.github
+**/.git
+.gitignore
+.gitattributes
+.editorconfig
+
+# Environment & secrets (NEVER enter image build context)
+.env
+.env.*
+docker/secrets
+auth.json
+
+# Dependencies (reinstalled cleanly in Docker stages)
+node_modules
+vendor
+
+# Local runtime state, logs & caches
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/framework/testing/*
+storage/app/geoip/*.mmdb
+storage/app/license.key
+storage/*.key
+storage/pail
+*.mmdb
+*.log
+
+# Frontend dev/temp artifacts (keep public/build!)
+public/hot
+public/storage
+
+# Debug / test / local-only files
+debug_*.php
+reset.php
+public/test_snmp.php
+tests
+.phpunit.result.cache
+.phpunit.cache
+
+# Archives & backups
+*.zip
+*.tar.gz
+*.tar.zst
+
+# Non-runtime infra & internal documentation
+docker/vpn
+docker/templates
+docker/mongo-init.js
+docker/prometheus.yml
+docker-compose*.yml
+Caddyfile
+install.sh
+build-onpremise.bat
+AGENT.md
+CHANGELOG.md
+DR.md
+PRD.md
+PROJECT_STRUCTURE.md
+README.md
+ROADMAP.md
+SECURITY.md
+SETUP_GUIDE.md
+SRD.md
+
+# IDE & OS metadata
+.vscode
+.idea
+.fleet
+.nova
+.zed
+.DS_Store
+Thumbs.db

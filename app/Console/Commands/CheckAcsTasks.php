@@ -37,7 +37,7 @@ class CheckAcsTasks extends Command
         }
 
         $encodedId = rawurlencode($genieacsId);
-        $genieUrl = rtrim(env('GENIEACS_NBI_URL', 'http://genieacs:7557'), '/');
+        $genieUrl = rtrim(config('services.genieacs.url', 'http://genieacs:7557'), '/');
 
         $this->info("Fetching tasks for: $genieacsId");
         
