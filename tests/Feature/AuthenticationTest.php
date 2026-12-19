@@ -1,12 +1,19 @@
 <?php
 
-use App\Models\StaffNoc;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use PragmaRX\Google2FA\Google2FA;
+use Vandiza\NetsightCore\Models\StaffNoc;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Config::set('netsight.license.key', 'test-license-key');
+    Cache::put('netsight_license_status', 'valid', 3600);
+});
 
 function createAuthStaff(array $overrides = []): StaffNoc
 {
@@ -94,7 +101,7 @@ it('rejects login for inactive account', function () {
         ->assertJson(['message' => 'Akun Anda telah dinonaktifkan. Hubungi administrator.']);
 });
 
-it('rejects login without TOTP configured', function () {
+it('allows login without TOTP configured and skips MFA step', function () {
     createAuthStaff(['totp_secret_encrypted' => null]);
 
     $response = $this->postJson('/api/auth/login', [
@@ -102,5 +109,7 @@ it('rejects login without TOTP configured', function () {
         'password' => 'SecurePass123!',
     ]);
 
-    $response->assertStatus(403);
+    $response->assertStatus(200)
+        ->assertJson(['totp_required' => false])
+        ->assertJsonStructure(['token', 'user', 'expires_at']);
 });

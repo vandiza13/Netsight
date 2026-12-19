@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
-use App\Jobs\SyncRouterUsersJob;
-use App\Models\Router;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
+use Vandiza\NetsightCore\Jobs\SyncRouterUsersJob;
+use Vandiza\NetsightCore\Models\Router;
+use Vandiza\NetsightCore\Services\MikrotikApiService;
+use Vandiza\NetsightCore\Services\SyncService;
 
 class BackgroundSyncTest extends TestCase
 {
@@ -48,7 +50,7 @@ class BackgroundSyncTest extends TestCase
             'consecutive_sync_failures' => 3,
         ]);
 
-        $service = new \App\Services\SyncService(app(\App\Services\MikrotikApiService::class));
+        $service = new SyncService(app(MikrotikApiService::class));
         $result = $service->syncRouter($router);
 
         $this->assertEquals('SKIPPED', $result['status']);

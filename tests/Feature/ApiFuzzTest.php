@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Models\Router;
-use App\Models\StaffNoc;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
 use Tests\TestCase;
+use Vandiza\NetsightCore\Models\Router;
+use Vandiza\NetsightCore\Models\StaffNoc;
+use Vandiza\NetsightCore\Services\MikrotikApiService;
+use Vandiza\NetsightCore\Services\TorchGuardrailService;
 
 class ApiFuzzTest extends TestCase
 {
@@ -18,6 +22,9 @@ class ApiFuzzTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        Config::set('netsight.license.key', 'test-license-key');
+        Cache::put('netsight_license_status', 'valid', 3600);
         
         $this->staff = StaffNoc::factory()->create([
             'role' => 'TIER_2'
@@ -27,8 +34,8 @@ class ApiFuzzTest extends TestCase
 
         // Mock the guardrail service
         $this->instance(
-            \App\Services\TorchGuardrailService::class,
-            \Mockery::mock(\App\Services\TorchGuardrailService::class, function (\Mockery\MockInterface $mock) {
+            TorchGuardrailService::class,
+            \Mockery::mock(TorchGuardrailService::class, function (\Mockery\MockInterface $mock) {
                 $mock->shouldReceive('preFlight')->andReturn(['allowed' => true, 'cpu_load' => 20, 'message' => 'CPU OK.']);
                 $mock->shouldReceive('checkConcurrency')->andReturn(true);
                 $mock->shouldReceive('generateTag')->andReturn('TEST-TAG-123');
@@ -38,8 +45,8 @@ class ApiFuzzTest extends TestCase
         
         // Mock Mikrotik API
         $this->instance(
-            \App\Services\MikrotikApiService::class,
-            \Mockery::mock(\App\Services\MikrotikApiService::class, function (\Mockery\MockInterface $mock) {
+            MikrotikApiService::class,
+            \Mockery::mock(MikrotikApiService::class, function (\Mockery\MockInterface $mock) {
                 $mock->shouldReceive('getActivePppoeInterface')->andReturnNull(); // Simulate user not found
             })
         );

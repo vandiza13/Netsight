@@ -1,12 +1,19 @@
 <?php
 
-use App\Models\StaffNoc;
-use App\Models\Router;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
+use Vandiza\NetsightCore\Models\Router;
+use Vandiza\NetsightCore\Models\StaffNoc;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Config::set('netsight.license.key', 'test-license-key');
+    Cache::put('netsight_license_status', 'valid', 3600);
+});
 
 function createStaff(string $role): StaffNoc
 {

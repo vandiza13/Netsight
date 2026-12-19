@@ -2,15 +2,17 @@
 
 namespace Tests\Feature;
 
-use App\Models\AuditLog;
-use App\Models\Router;
-use App\Models\StaffNoc;
-use App\Services\TorchGuardrailService;
-use App\Services\MikrotikApiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
 use Mockery;
 use Mockery\MockInterface;
+use RouterOS\Client;
 use Tests\TestCase;
+use Vandiza\NetsightCore\Models\AuditLog;
+use Vandiza\NetsightCore\Models\Router;
+use Vandiza\NetsightCore\Models\StaffNoc;
+use Vandiza\NetsightCore\Services\MikrotikApiService;
 
 class AuditTrailTest extends TestCase
 {
@@ -22,33 +24,46 @@ class AuditTrailTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        
+
+        Cache::flush();
+        Config::set('netsight.license.key', 'test-license-key');
+        Cache::put('netsight_license_status', 'valid', 3600);
+
         $this->staff = StaffNoc::factory()->create([
-            'role' => 'TIER_2'
+            'role' => 'TIER_2',
         ]);
 
         $this->router = Router::factory()->create([
             'name' => 'Core Router',
-            'host' => '10.0.0.1'
+            'host' => '10.0.0.1',
         ]);
-        
-        // Mock the guardrail service to always allow
-        $this->instance(
-            TorchGuardrailService::class,
-            Mockery::mock(TorchGuardrailService::class, function (MockInterface $mock) {
-                $mock->shouldReceive('preFlight')->andReturn(['allowed' => true, 'cpu_load' => 20, 'message' => 'CPU OK.']);
-                $mock->shouldReceive('checkConcurrency')->andReturn(true);
-                $mock->shouldReceive('generateTag')->andReturn('TEST-TAG-123');
-                $mock->shouldReceive('acquireHeartbeatLock')->andReturn(true);
-                $mock->shouldReceive('releaseHeartbeat')->andReturn(true);
-            })
-        );
-        
-        // Mock Mikrotik API
+
+        $fakeClient = Mockery::mock(Client::class);
+
         $this->instance(
             MikrotikApiService::class,
-            Mockery::mock(MikrotikApiService::class, function (MockInterface $mock) {
-                $mock->shouldReceive('getActivePppoeInterface')->andReturn('<pppoe-test-user>');
+            Mockery::mock(MikrotikApiService::class, function (MockInterface $mock) use ($fakeClient) {
+                $mock->shouldReceive('connect')->andReturn($fakeClient);
+                $mock->shouldReceive('getSystemResource')->andReturn([
+                    'cpu_load' => 20,
+                    'free_memory' => 1000000,
+                    'total_memory' => 2000000,
+                ]);
+                $mock->shouldReceive('getActivePppoeSession')->andReturn([
+                    [
+                        '.id' => '*A1B2',
+                        'name' => 'test-user',
+                        'address' => '10.120.1.15',
+                        'caller-id' => 'E4:C3:2A:11:22:33',
+                    ],
+                ]);
+                $mock->shouldReceive('getUserQueueLimit')->andReturn([
+                    'name' => '<pppoe-test-user>',
+                    'tx_limit' => 5000000,
+                    'rx_limit' => 10000000,
+                    'burst_limit' => null,
+                    'dynamic' => true,
+                ]);
                 $mock->shouldReceive('cancelTorch')->andReturn(true);
             })
         );
@@ -56,12 +71,13 @@ class AuditTrailTest extends TestCase
 
     public function test_torch_inspect_creates_audit_log()
     {
-        $response = $this->actingAs($this->staff)->postJson('/api/torch/inspect', [
+        $response = $this->actingAs($this->staff, 'sanctum')->postJson('/api/torch/inspect', [
             'router_id' => $this->router->id,
             'username' => 'test-user',
         ]);
 
         $response->assertStatus(200);
+        $tag = $response->json('session_tag');
 
         $this->assertDatabaseHas('audit_logs', [
             'staff_noc_id' => $this->staff->id,
@@ -69,23 +85,23 @@ class AuditTrailTest extends TestCase
             'target_username' => 'test-user',
             'router_id' => $this->router->id,
         ]);
-        
+
         $log = AuditLog::where('action', 'START_TORCH')->first();
-        $this->assertEquals('TEST-TAG-123', $log->metadata['session_tag']);
+        $this->assertEquals($tag, $log->metadata['session_tag']);
         $this->assertEquals('<pppoe-test-user>', $log->metadata['interface']);
         $this->assertEquals(20, $log->metadata['cpu_load']);
     }
 
     public function test_torch_cancel_creates_audit_log()
     {
-        // Setup initial inspect to create session
-        $this->actingAs($this->staff)->postJson('/api/torch/inspect', [
+        $inspectResponse = $this->actingAs($this->staff, 'sanctum')->postJson('/api/torch/inspect', [
             'router_id' => $this->router->id,
             'username' => 'test-user',
         ]);
+        $inspectResponse->assertStatus(200);
+        $tag = $inspectResponse->json('session_tag');
 
-        // Hit cancel
-        $response = $this->actingAs($this->staff)->postJson('/api/torch/TEST-TAG-123/cancel');
+        $response = $this->actingAs($this->staff, 'sanctum')->postJson("/api/torch/{$tag}/cancel");
         $response->assertStatus(200);
 
         $this->assertDatabaseHas('audit_logs', [
@@ -94,8 +110,8 @@ class AuditTrailTest extends TestCase
             'target_username' => 'test-user',
             'router_id' => $this->router->id,
         ]);
-        
+
         $log = AuditLog::where('action', 'CANCEL_TORCH')->first();
-        $this->assertEquals('TEST-TAG-123', $log->metadata['session_tag']);
+        $this->assertEquals($tag, $log->metadata['session_tag']);
     }
 }

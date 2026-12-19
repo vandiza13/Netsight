@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Router;
+use Vandiza\NetsightCore\Models\Router;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
