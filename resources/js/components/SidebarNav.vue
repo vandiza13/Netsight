@@ -67,6 +67,7 @@ import { useAuthStore } from '../stores/authStore'
 const icons = {
   dashboard: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
   routers: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="12" x2="6" y2="12.01"/><line x1="10" y1="12" x2="10" y2="12.01"/><path d="M6 6V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2"/></svg>',
+  vpn: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1"/></svg>',
   olts: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>',
   acs: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>',
   mapping: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>',
@@ -103,6 +104,8 @@ const activeItem = ref('dashboard')
 watch(() => route.path, (newPath) => {
   if (newPath === '/routers') {
     activeItem.value = 'routers'
+  } else if (newPath === '/vpn') {
+    activeItem.value = 'vpn'
   } else if (newPath === '/olts') {
     activeItem.value = 'olts'
   } else if (newPath === '/acs') {
@@ -124,6 +127,7 @@ const navItems: NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', svgIcon: icons.dashboard },
   { key: 'mapping', label: 'Network Topology', svgIcon: icons.mapping },
   { key: 'routers', label: 'Edge Routers', svgIcon: icons.routers },
+  { key: 'vpn', label: 'VPN Tunnels', svgIcon: icons.vpn, requiresAdmin: true, badge: 'ADM', badgeClass: 'sidebar__link-badge--danger' },
   { key: 'olts', label: 'OLT Infrastructure', svgIcon: icons.olts, requiresTier2: true, badge: 'T2+', badgeClass: 'sidebar__link-badge--warning' },
   { key: 'acs', label: 'ACS Devices', svgIcon: icons.acs, badge: 'T1+', badgeClass: 'sidebar__link-badge--info' },
   { key: 'inspect', label: 'Traffic Inspector', svgIcon: icons.inspect, requiresTier2: true, badge: 'T2+', badgeClass: 'sidebar__link-badge--warning' },
@@ -146,6 +150,8 @@ function handleNav(key: string) {
     router.push('/dashboard')
   } else if (key === 'routers') {
     router.push('/routers')
+  } else if (key === 'vpn') {
+    router.push('/vpn')
   } else if (key === 'olts') {
     router.push('/olts')
   } else if (key === 'acs') {

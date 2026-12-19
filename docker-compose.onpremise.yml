@@ -24,6 +24,7 @@ services:
       - ./.env:/var/www/html/.env
       - ./public:/var/www/html/public
       - geoip_data:/var/www/html/storage/app/geoip
+      - vpn_sock:/run/netsight-vpn
     networks:
       - netsight
     secrets:
@@ -157,6 +158,32 @@ services:
         limits:
           memory: 128M
 
+  # ---------------------------------------------------------------------------
+  # Built-in Dual-Engine VPN Server (WireGuard ROS v7 + OpenVPN TCP ROS v6)
+  # Aktifkan dengan: docker compose -f docker-compose.onpremise.yml --profile vpn up -d
+  # ---------------------------------------------------------------------------
+  vpn:
+    build:
+      context: ./docker/vpn
+    container_name: netsight-vpn
+    profiles:
+      - vpn
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    env_file:
+      - .env
+    volumes:
+      - vpn_data:/data
+      - vpn_sock:/run/netsight-vpn
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
 
 
 # =============================================================================
@@ -182,6 +209,8 @@ volumes:
   mongodata:
   genieacs_ext:
   genieacs_logs:
+  vpn_data:
+  vpn_sock:
 
 # =============================================================================
 # Networks

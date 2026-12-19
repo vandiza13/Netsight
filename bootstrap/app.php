@@ -5,6 +5,7 @@ $secrets = [
     'db_password' => 'DB_PASSWORD',
     'redis_password' => 'REDIS_PASSWORD',
     'app_key' => 'APP_KEY',
+    'vpn_api_token' => 'VPN_API_TOKEN',
 ];
 
 foreach ($secrets as $fileName => $envKey) {

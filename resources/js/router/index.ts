@@ -43,6 +43,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, requiresAdmin: true, transition: 'slide' },
   },
   {
+    path: '/vpn',
+    name: 'VPN Tunnels',
+    component: () => import('../pages/VpnManagementPage.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, transition: 'slide' },
+  },
+  {
     path: '/olts',
     name: 'OLTs',
     component: () => import('../pages/OltManagementPage.vue'),

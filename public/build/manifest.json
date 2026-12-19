@@ -16,13 +16,14 @@
     "src": "node_modules/leaflet/dist/images/marker-icon.png"
   },
   "resources/js/app.ts": {
-    "file": "assets/app-BytlhS0f.js",
+    "file": "assets/app-CErC5d0Z.js",
     "name": "app",
     "src": "resources/js/app.ts",
     "isEntry": true,
     "dynamicImports": [
       "resources/js/pages/InspectPage.vue",
       "resources/js/pages/RouterManagementPage.vue",
+      "resources/js/pages/VpnManagementPage.vue",
       "resources/js/pages/OltManagementPage.vue",
       "resources/js/pages/AcsManagementPage.vue",
       "resources/js/pages/NetworkMapPage.vue",
@@ -31,7 +32,7 @@
       "resources/js/pages/ProfilePage.vue"
     ],
     "css": [
-      "assets/app-C0OtQkqn.css",
+      "assets/app-BvEkIEUf.css",
       "assets/main-59iBUAnE.css"
     ]
   },
@@ -45,7 +46,7 @@
     ]
   },
   "resources/js/pages/AcsManagementPage.vue": {
-    "file": "assets/AcsManagementPage-C0PjJHSw.js",
+    "file": "assets/AcsManagementPage-BqgvaM3Y.js",
     "name": "AcsManagementPage",
     "src": "resources/js/pages/AcsManagementPage.vue",
     "isDynamicEntry": true,
@@ -54,12 +55,12 @@
       "__commonjsHelpers-CqkleIqs.js"
     ],
     "css": [
-      "assets/AcsManagementPage-BhgbosJE.css",
+      "assets/AcsManagementPage-BcDz6HnH.css",
       "assets/main-59iBUAnE.css"
     ]
   },
   "resources/js/pages/AuditLogPage.vue": {
-    "file": "assets/AuditLogPage-yJDBFUgo.js",
+    "file": "assets/AuditLogPage-DO-pFZzE.js",
     "name": "AuditLogPage",
     "src": "resources/js/pages/AuditLogPage.vue",
     "isDynamicEntry": true,
@@ -72,7 +73,7 @@
     ]
   },
   "resources/js/pages/InspectPage.vue": {
-    "file": "assets/InspectPage-CX29gWMD.js",
+    "file": "assets/InspectPage-DSgUhBAW.js",
     "name": "InspectPage",
     "src": "resources/js/pages/InspectPage.vue",
     "isDynamicEntry": true,
@@ -85,7 +86,7 @@
     ]
   },
   "resources/js/pages/NetworkMapPage.vue": {
-    "file": "assets/NetworkMapPage-DXErzQ_Y.js",
+    "file": "assets/NetworkMapPage-C1Z3G7IA.js",
     "name": "NetworkMapPage",
     "src": "resources/js/pages/NetworkMapPage.vue",
     "isDynamicEntry": true,
@@ -104,7 +105,7 @@
     ]
   },
   "resources/js/pages/OltManagementPage.vue": {
-    "file": "assets/OltManagementPage-DJ3FbhEV.js",
+    "file": "assets/OltManagementPage-Blu5DccJ.js",
     "name": "OltManagementPage",
     "src": "resources/js/pages/OltManagementPage.vue",
     "isDynamicEntry": true,
@@ -117,7 +118,7 @@
     ]
   },
   "resources/js/pages/ProfilePage.vue": {
-    "file": "assets/ProfilePage-Be8egURE.js",
+    "file": "assets/ProfilePage-CwLNlGb4.js",
     "name": "ProfilePage",
     "src": "resources/js/pages/ProfilePage.vue",
     "isDynamicEntry": true,
@@ -130,7 +131,7 @@
     ]
   },
   "resources/js/pages/RouterManagementPage.vue": {
-    "file": "assets/RouterManagementPage-DXmyFfmu.js",
+    "file": "assets/RouterManagementPage-BAig1Q_S.js",
     "name": "RouterManagementPage",
     "src": "resources/js/pages/RouterManagementPage.vue",
     "isDynamicEntry": true,
@@ -138,12 +139,12 @@
       "resources/js/app.ts"
     ],
     "css": [
-      "assets/RouterManagementPage-B3Ufla8Q.css",
+      "assets/RouterManagementPage-T1uSYCmr.css",
       "assets/main-59iBUAnE.css"
     ]
   },
   "resources/js/pages/StaffManagementPage.vue": {
-    "file": "assets/StaffManagementPage-Djo5UtuH.js",
+    "file": "assets/StaffManagementPage--HXrCtCa.js",
     "name": "StaffManagementPage",
     "src": "resources/js/pages/StaffManagementPage.vue",
     "isDynamicEntry": true,
@@ -152,6 +153,19 @@
     ],
     "css": [
       "assets/StaffManagementPage-BkvtFpup.css",
+      "assets/main-59iBUAnE.css"
+    ]
+  },
+  "resources/js/pages/VpnManagementPage.vue": {
+    "file": "assets/VpnManagementPage-CBnDPkTf.js",
+    "name": "VpnManagementPage",
+    "src": "resources/js/pages/VpnManagementPage.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.ts"
+    ],
+    "css": [
+      "assets/VpnManagementPage-CgedWSRL.css",
       "assets/main-59iBUAnE.css"
     ]
   }

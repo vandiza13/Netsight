@@ -163,6 +163,33 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Built-in Dual-Engine VPN Server (WireGuard ROS v7+ & OpenVPN TCP ROS v6)
+    |--------------------------------------------------------------------------
+    | Seluruh IP, subnet, dan port dikendalikan penuh dari .env (tanpa hardcode).
+    | Aktifkan container `netsight-vpn` dengan: docker compose --profile vpn up -d
+    */
+    'vpn' => [
+        'enabled' => filter_var(env('VPN_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'public_host' => env('VPN_PUBLIC_HOST', ''),
+        'socket_path' => env('VPN_SOCKET_PATH', '/run/netsight-vpn/agent.sock'),
+        'token_path' => env('VPN_TOKEN_PATH', '/run/netsight-vpn/api.token'),
+        'api_token' => env('VPN_API_TOKEN', ''),
+
+        // Engine 1: WireGuard (RouterOS v7+)
+        'wg_subnet' => env('VPN_WG_SUBNET', '10.10.70.0/24'),
+        'wg_server_ip' => env('VPN_WG_SERVER_IP', ''), // Kosong = otomatis host .1 dari wg_subnet
+        'wg_port' => (int) env('VPN_WG_PORT', 51820),
+
+        // Engine 2: OpenVPN TCP Legacy (RouterOS v6.43+, topology net30)
+        'ovpn_subnet' => env('VPN_OVPN_SUBNET', '10.10.60.0/24'),
+        'ovpn_server_ip' => env('VPN_OVPN_SERVER_IP', ''), // Kosong = otomatis host .1 dari ovpn_subnet
+        'ovpn_port' => (int) env('VPN_OVPN_PORT', 1194),
+
+        'default_mtu' => (int) env('VPN_DEFAULT_MTU', 1420),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | License Configuration
     |--------------------------------------------------------------------------
     | Pengaturan untuk validasi lisensi ke server sentral.

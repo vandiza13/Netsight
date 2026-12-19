@@ -37,7 +37,18 @@
                 <tbody>
                   <tr v-for="router in routers" :key="router.id">
                     <td>{{ router.name }}</td>
-                    <td><code>{{ router.host }}</code></td>
+                    <td>
+                      <code>{{ router.host }}</code>
+                      <span
+                        v-if="findVpnTunnel(router)"
+                        class="badge vpn-inline-badge"
+                        :class="findVpnTunnel(router)!.online ? 'badge-success' : 'badge-vpn-muted'"
+                        :title="`Built-in VPN Peer: ${findVpnTunnel(router)!.name}`"
+                      >
+                        {{ findVpnTunnel(router)!.protocol === 'wireguard' ? 'WG' : 'OVPN' }}
+                        {{ findVpnTunnel(router)!.online ? 'UP' : 'DOWN' }}
+                      </span>
+                    </td>
                     <td>{{ router.api_port }}</td>
                     <td>
                       <span class="badge" :class="statusClass(router.status)">{{ router.status }}</span>
@@ -82,7 +93,17 @@
                 IP Address / Host
                 <span class="info-icon" title="Alamat IP publik atau IP tunnel VPN/WireGuard yang dapat dijangkau oleh server Netsight">ℹ️</span>
               </label>
-              <input type="text" v-model="form.host" class="form-input" required placeholder="e.g. 10.99.99.2" />
+              <input type="text" v-model="form.host" class="form-input" required placeholder="e.g. 10.10.70.2" />
+              <select
+                v-if="vpnTunnels.length > 0"
+                class="form-input vpn-quick-fill"
+                @change="applyVpnPeerHost($event)"
+              >
+                <option value="">⚡ Isi cepat dari Built-in VPN Peer...</option>
+                <option v-for="t in vpnTunnels" :key="t.id" :value="t.assigned_ip">
+                  {{ t.name }} — {{ t.assigned_ip }} ({{ t.protocol === 'wireguard' ? 'WG ROS7' : 'OVPN ROS6' }})
+                </option>
+              </select>
             </div>
 
             <div class="form-group">
@@ -210,6 +231,39 @@ let editingId: number | null = null
 const availableInterfaces = ref<{name: string}[]>([])
 const loadingInterfaces = ref(false)
 
+interface VpnTunnelSummary {
+  id: number
+  name: string
+  router_id: number | null
+  protocol: 'wireguard' | 'openvpn'
+  assigned_ip: string
+  is_enabled: boolean
+  online: boolean
+}
+const vpnTunnels = ref<VpnTunnelSummary[]>([])
+
+function findVpnTunnel(router: MikroTikRouter): VpnTunnelSummary | undefined {
+  return vpnTunnels.value.find(
+    (t) => t.router_id === router.id || t.assigned_ip === router.host
+  )
+}
+
+function applyVpnPeerHost(event: Event) {
+  const ip = (event.target as HTMLSelectElement).value
+  if (ip) {
+    form.host = ip
+  }
+}
+
+async function fetchVpnTunnels() {
+  try {
+    const res = await api.get('/vpn/status')
+    vpnTunnels.value = res.data?.data?.router_tunnels || []
+  } catch {
+    vpnTunnels.value = []
+  }
+}
+
 const form = reactive({
   name: '',
   host: '',
@@ -240,6 +294,7 @@ function copySnmpScript() {
 
 onMounted(() => {
   routerStore.fetchRouters()
+  fetchVpnTunnels()
 })
 
 function statusClass(status: string) {
@@ -424,6 +479,17 @@ async function testConnection(router: MikroTikRouter) {
 .badge-success { background: rgba(16, 185, 129, 0.2); color: #10b981; }
 .badge-warning { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
 .badge-error { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+.badge-vpn-muted { background: rgba(148, 163, 184, 0.16); color: var(--text-muted); }
+.vpn-inline-badge {
+  margin-left: 8px;
+  font-size: 0.65rem;
+  vertical-align: middle;
+}
+.vpn-quick-fill {
+  margin-top: 6px;
+  font-size: 0.78rem;
+  padding: 6px 10px;
+}
 
 /* Buttons */
 .btn {

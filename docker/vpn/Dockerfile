@@ -1,0 +1,27 @@
+FROM alpine:3.20
+
+LABEL maintainer="NETSIGHT Team"
+LABEL description="Netsight Built-in Dual-Engine VPN (WireGuard ROS v7 + OpenVPN TCP ROS v6)"
+
+RUN apk add --no-cache \
+    wireguard-tools \
+    openvpn \
+    openssl \
+    iptables \
+    iproute2 \
+    python3 \
+    bash
+
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY agent.py /usr/local/bin/agent.py
+COPY ovpn-auth.py /usr/local/bin/ovpn-auth.py
+
+# Normalize CRLF -> LF so Windows checkouts always run cleanly on Linux
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh /usr/local/bin/agent.py /usr/local/bin/ovpn-auth.py \
+    && chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/agent.py /usr/local/bin/ovpn-auth.py
+
+RUN mkdir -p /data/wg /data/ovpn/pki /data/ovpn/ccd /run/netsight-vpn
+
+VOLUME ["/data", "/run/netsight-vpn"]
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

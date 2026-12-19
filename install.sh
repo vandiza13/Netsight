@@ -70,12 +70,55 @@ fi
 if [ ! -f app_key ]; then
     echo "base64:$(openssl rand -base64 32)" > app_key
 fi
+if [ ! -f vpn_api_token ]; then
+    openssl rand -hex 32 > vpn_api_token
+fi
 cd ../..
 # ==========================================
 
+set_env_var() {
+    local key="$1"
+    local val="$2"
+    if grep -q "^${key}=" .env; then
+        sed -i "s|^${key}=.*|${key}=${val}|" .env
+    else
+        echo "${key}=${val}" >> .env
+    fi
+}
+
+echo ""
+echo "Pilih Mode Deployment Netsight:"
+echo "  1) On-Premise (LAN Langsung, tanpa Built-in VPN) [Default]"
+echo "  2) Self-Hosted VPS / Multi-POP (Aktifkan Built-in WireGuard ROS v7 + OpenVPN ROS v6)"
+read -p "Pilihan Anda [1/2] (default: 1): " DEPLOY_MODE
+DEPLOY_MODE="${DEPLOY_MODE:-1}"
+
+COMPOSE_PROFILE_ARGS=""
+if [ "$DEPLOY_MODE" = "2" ]; then
+    DETECTED_IP="$(curl -fsS --max-time 5 ifconfig.me 2>/dev/null || true)"
+    echo ""
+    echo "[VPN] Konfigurasi Built-in Dual-Engine VPN Server..."
+    read -p "IP Publik VPS / Domain DNS-only untuk VPN [${DETECTED_IP}]: " INPUT_VPN_HOST
+    VPN_PUBLIC_HOST="${INPUT_VPN_HOST:-$DETECTED_IP}"
+
+    read -p "Subnet WireGuard untuk MikroTik ROS v7+ [10.10.70.0/24]: " INPUT_WG_SUBNET
+    VPN_WG_SUBNET="${INPUT_WG_SUBNET:-10.10.70.0/24}"
+
+    read -p "Subnet OpenVPN TCP untuk MikroTik ROS v6 [10.10.60.0/24]: " INPUT_OVPN_SUBNET
+    VPN_OVPN_SUBNET="${INPUT_OVPN_SUBNET:-10.10.60.0/24}"
+
+    set_env_var "VPN_ENABLED" "true"
+    set_env_var "VPN_PUBLIC_HOST" "${VPN_PUBLIC_HOST}"
+    set_env_var "VPN_WG_SUBNET" "${VPN_WG_SUBNET}"
+    set_env_var "VPN_OVPN_SUBNET" "${VPN_OVPN_SUBNET}"
+    COMPOSE_PROFILE_ARGS="--profile vpn"
+else
+    set_env_var "VPN_ENABLED" "false"
+fi
+
 echo "[5/5] Memulai Layanan Netsight dengan Docker Compose..."
 # Menggunakan docker-compose khusus onpremise
-docker compose -f docker-compose.onpremise.yml up -d --build
+docker compose -f docker-compose.onpremise.yml ${COMPOSE_PROFILE_ARGS} up -d --build
 
 echo "Menunggu database siap (10 detik)..."
 sleep 10
@@ -84,6 +127,10 @@ echo "Menyiapkan Database dan Akun Admin Default..."
 docker compose -f docker-compose.onpremise.yml exec -T app php artisan migrate --force
 docker compose -f docker-compose.onpremise.yml exec -T app php artisan db:seed --class=TenantInitialSeeder --force
 
+if [ "$DEPLOY_MODE" = "2" ]; then
+    docker compose -f docker-compose.onpremise.yml exec -T app php artisan netsight:vpn-sync || true
+fi
+
 echo "================================================="
 echo " NETSIGHT BERHASIL DIINSTAL!                     "
 echo " Akses aplikasi Anda melalui browser:            "
@@ -91,4 +138,12 @@ echo " http://$(curl -s ifconfig.me)                   "
 echo " Gunakan Akun Default:                           "
 echo " Email: admin@netsight.xyz                       "
 echo " Password: admin                                 "
+if [ "$DEPLOY_MODE" = "2" ]; then
+echo "-------------------------------------------------"
+echo " BUILT-IN VPN AKTIF (WireGuard + OpenVPN TCP)    "
+echo " Pastikan port firewall VPS berikut terbuka:     "
+echo "   - UDP 51820 (WireGuard - RouterOS v7+)        "
+echo "   - TCP 1194  (OpenVPN   - RouterOS v6.43+)     "
+echo " Kelola tunnel & copy script di menu: VPN Tunnels"
+fi
 echo "================================================="

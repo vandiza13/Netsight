@@ -15,6 +15,7 @@ services:
     volumes:
       - ./storage/logs:/var/www/html/storage/logs
       - ./storage/app/geoip:/var/www/html/storage/app/geoip:ro # Mount MMDB locally
+      - vpn_sock:/run/netsight-vpn
     depends_on:
       db:
         condition: service_healthy
@@ -164,6 +165,28 @@ services:
     secrets:
       - grafana_password
 
+  vpn:
+    build:
+      context: ./docker/vpn
+    container_name: netsight-vpn
+    profiles:
+      - vpn
+    restart: always
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    env_file:
+      - .env.prod
+    volumes:
+      - vpn_data:/data
+      - vpn_sock:/run/netsight-vpn
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
 secrets:
   db_password:
     file: ./docker/secrets/db_password
@@ -184,6 +207,8 @@ volumes:
   mongodata:
   genieacs_ext:
   genieacs_logs:
+  vpn_data:
+  vpn_sock:
 
 networks:
   netsight:
