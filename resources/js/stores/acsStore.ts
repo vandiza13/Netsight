@@ -9,10 +9,12 @@ export const useAcsStore = defineStore('acs', () => {
     online: 0,
     offline: 0,
     critical_rx: 0,
+    warning_rx: 0,
     unlinked: 0,
     stale: 0,
     new_ont: 0,
     vendors: [],
+    areas: [],
     sync: null
   })
   const loading = ref(false)
@@ -20,6 +22,8 @@ export const useAcsStore = defineStore('acs', () => {
   const syncStatus = ref<any>(null)
   const pagination = ref({ current_page: 1, last_page: 1, total: 0 })
   const error = ref<string | null>(null)
+  const lastSearch = ref('')
+  const lastFilters = ref<{ status?: string; vendor?: string; area?: string; per_page?: number; sort_by?: string; sort_order?: string }>({})
 
   const fetchStats = async () => {
     try {
@@ -41,7 +45,7 @@ export const useAcsStore = defineStore('acs', () => {
         syncStatus.value = response.data.data
       }
       await fetchStats()
-      await fetchDevices(pagination.value.current_page)
+      await fetchDevices(pagination.value.current_page, lastSearch.value, lastFilters.value)
       return response.data
     } catch (err: any) {
       throw err.response?.data || { message: 'Gagal melakukan sinkronisasi dengan GenieACS.' }
@@ -53,14 +57,17 @@ export const useAcsStore = defineStore('acs', () => {
   const fetchDevices = async (
     page = 1,
     search = '',
-    filters: { status?: string; vendor?: string; per_page?: number; sort_by?: string; sort_order?: string } = {}
+    filters: { status?: string; vendor?: string; area?: string; per_page?: number; sort_by?: string; sort_order?: string } = {}
   ) => {
     loading.value = true
     error.value = null
+    lastSearch.value = search
+    lastFilters.value = { ...filters }
     try {
       const params: any = { page, search }
       if (filters.status && filters.status !== 'all') params.status = filters.status
       if (filters.vendor && filters.vendor !== 'all') params.vendor = filters.vendor
+      if (filters.area && filters.area !== 'all') params.area = filters.area
       if (filters.per_page) params.per_page = filters.per_page
       if (filters.sort_by) params.sort_by = filters.sort_by
       if (filters.sort_order) params.sort_order = filters.sort_order

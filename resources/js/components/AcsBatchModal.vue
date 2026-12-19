@@ -16,7 +16,7 @@
             </span>
           </div>
         </div>
-        <button class="batch-close-btn" @click="close" :disabled="batchData?.status === 'running'" title="Tutup">
+        <button class="batch-close-btn" @click="close" :disabled="!canClose" title="Tutup">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -61,13 +61,45 @@
           </div>
         </div>
 
+        <!-- Inline Feedback Banner -->
+        <div v-if="batchError" class="batch-error-banner">
+          ⚠️ {{ batchError }}
+        </div>
+
         <!-- Task Items Breakdown -->
         <div class="batch-tasks-section">
-          <h4 class="section-heading">Rincian Perangkat ({{ batchData?.tasks?.length || 0 }})</h4>
+          <div class="batch-tasks-header">
+            <h4 class="section-heading" style="margin-bottom: 0;">Rincian Perangkat ({{ filteredTasks.length }} / {{ batchData?.tasks?.length || 0 }})</h4>
+            <div class="task-filter-pills" v-if="batchData?.tasks?.length">
+              <button
+                type="button"
+                :class="['filter-pill', { active: taskFilter === 'all' }]"
+                @click="taskFilter = 'all'"
+              >Semua</button>
+              <button
+                type="button"
+                :class="['filter-pill pill-ok', { active: taskFilter === 'success' }]"
+                @click="taskFilter = 'success'"
+              >Berhasil ({{ taskCounts.success }})</button>
+              <button
+                type="button"
+                :class="['filter-pill pill-err', { active: taskFilter === 'failed' }]"
+                @click="taskFilter = 'failed'"
+              >Gagal ({{ taskCounts.failed }})</button>
+              <button
+                type="button"
+                :class="['filter-pill pill-pend', { active: taskFilter === 'pending' }]"
+                @click="taskFilter = 'pending'"
+              >Antrean ({{ taskCounts.pending }})</button>
+            </div>
+          </div>
 
           <div v-if="!batchData?.tasks || batchData.tasks.length === 0" class="empty-batch-tasks">
             <div class="spinning-icon">⏳</div>
             <p>Menyiapkan antrean tugas untuk perangkat...</p>
+          </div>
+          <div v-else-if="filteredTasks.length === 0" class="empty-batch-tasks">
+            <p>Tidak ada tugas dengan status filter ini.</p>
           </div>
 
           <div v-else class="batch-task-table-wrap">
@@ -82,7 +114,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="t in batchData.tasks" :key="t.id">
+                <tr v-for="t in filteredTasks" :key="t.id">
                   <td>
                     <div class="dev-sn">{{ t.device?.serial_number || t.genieacs_id }}</div>
                     <div class="dev-vendor">{{ t.device?.vendor || 'Unknown Vendor' }}</div>
@@ -139,9 +171,9 @@
           <button
             class="btn btn-primary btn-sm"
             @click="close"
-            :disabled="batchData?.status === 'running'"
+            :disabled="!canClose"
           >
-            {{ batchData?.status === 'running' ? 'Memproses...' : 'Tutup' }}
+            {{ !canClose ? 'Memproses...' : 'Tutup' }}
           </button>
         </div>
       </div>
@@ -175,7 +207,28 @@ const auth = useAuthStore()
 
 const batchData = ref<any>(null)
 const isCancelling = ref(false)
+const batchError = ref('')
+const taskFilter = ref<'all' | 'success' | 'failed' | 'pending'>('all')
 let pollInterval: any = null
+let consecutivePollErrors = 0
+
+const taskCounts = computed(() => {
+  const list = batchData.value?.tasks || []
+  return {
+    success: list.filter((t: any) => t.status === 'success').length,
+    failed: list.filter((t: any) => t.status === 'failed').length,
+    pending: list.filter((t: any) => t.status !== 'success' && t.status !== 'failed').length,
+  }
+})
+
+const filteredTasks = computed(() => {
+  const list = batchData.value?.tasks || []
+  if (taskFilter.value === 'all') return list
+  if (taskFilter.value === 'pending') {
+    return list.filter((t: any) => t.status !== 'success' && t.status !== 'failed')
+  }
+  return list.filter((t: any) => t.status === taskFilter.value)
+})
 
 const actionLabel = computed(() => {
   const map: Record<string, string> = {
@@ -213,8 +266,11 @@ const handleCancelBatch = async () => {
   if (!props.batchId) return
   if (!confirm('Hentikan sisa antrean operasi massal ini? Perangkat yang sudah dieksekusi tetap berjalan.')) return
   isCancelling.value = true
+  batchError.value = ''
   try {
     await store.cancelBatch(props.batchId)
+  } catch (err: any) {
+    batchError.value = err?.message || 'Gagal mengirim sinyal penghentian batch.'
   } finally {
     isCancelling.value = false
   }
@@ -224,10 +280,18 @@ const fetchStatus = async () => {
   if (!props.batchId) return
   const data = await store.fetchBatchStatus(props.batchId)
   if (data) {
+    consecutivePollErrors = 0
+    batchError.value = ''
     batchData.value = data
     if (['completed', 'cancelled', 'aborted'].includes(data.status)) {
       stopPolling()
       emit('finished')
+    }
+  } else {
+    consecutivePollErrors++
+    if (consecutivePollErrors >= 4) {
+      stopPolling()
+      batchError.value = 'Gagal memperbarui status batch beberapa kali berturut-turut. Tutup modal lalu cek Riwayat Task.'
     }
   }
 }
@@ -246,13 +310,23 @@ const stopPolling = () => {
 }
 
 const close = () => {
-  if (batchData.value?.status === 'running') return
+  if (!canClose.value) return
   stopPolling()
   emit('close')
 }
 
 const handleOverlayClick = () => {
-  if (batchData.value?.status !== 'running') {
+  if (canClose.value) {
+    close()
+  }
+}
+
+const canClose = computed(() => {
+  return batchData.value?.status !== 'running' || Boolean(batchError.value)
+})
+
+const handleKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && props.show && canClose.value) {
     close()
   }
 }
@@ -260,14 +334,20 @@ const handleOverlayClick = () => {
 watch(() => props.show, (newVal) => {
   if (newVal && props.batchId) {
     batchData.value = null
+    batchError.value = ''
+    taskFilter.value = 'all'
+    consecutivePollErrors = 0
     startPolling()
+    window.addEventListener('keydown', handleKeydown)
   } else {
     stopPolling()
+    window.removeEventListener('keydown', handleKeydown)
   }
 })
 
 onUnmounted(() => {
   stopPolling()
+  window.removeEventListener('keydown', handleKeydown)
 })
 </script>
 
@@ -463,6 +543,47 @@ onUnmounted(() => {
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
+
+.batch-error-banner {
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #fda4af;
+  font-size: 0.8125rem;
+}
+
+.batch-tasks-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.task-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.filter-pill {
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.filter-pill:hover { color: #f8fafc; border-color: rgba(255, 255, 255, 0.25); }
+.filter-pill.active { background: rgba(56, 189, 248, 0.18); border-color: #38bdf8; color: #7dd3fc; }
+.filter-pill.pill-ok.active { background: rgba(16, 185, 129, 0.18); border-color: #10b981; color: #6ee7b7; }
+.filter-pill.pill-err.active { background: rgba(244, 63, 94, 0.18); border-color: #f43f5e; color: #fda4af; }
+.filter-pill.pill-pend.active { background: rgba(245, 158, 11, 0.18); border-color: #f59e0b; color: #fde68a; }
 
 .section-heading {
   font-size: 0.875rem;

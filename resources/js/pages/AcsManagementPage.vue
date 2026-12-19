@@ -13,7 +13,10 @@
               TR-069 <span class="dashboard__heading--accent">ACS Management</span>
             </h2>
             <p class="dashboard__heading-sub">
-              Monitoring telemetri & konfigurasi jarak jauh modem pelanggan via Auto Configuration Server (GenieACS)
+              Monitoring telemetri &amp; konfigurasi jarak jauh modem pelanggan via Auto Configuration Server (GenieACS)
+              <span :class="['role-access-badge', auth.isAdmin ? 'role-admin' : (auth.isTier2 ? 'role-t2' : 'role-t1')]">
+                {{ auth.isAdmin ? 'Admin · Akses Penuh' : (auth.isTier2 ? 'NOC T2 · Operasional' : 'Teknisi T1 · Wi-Fi & Diagnostik') }}
+              </span>
               <span v-if="store.syncStatus?.last_sync_at" class="sync-badge">
                 <span class="sync-dot" :class="{ 'sync-dot--ok': store.syncStatus.status === 'success', 'sync-dot--err': store.syncStatus.status === 'error' }"></span>
                 {{ store.syncStatus.status === 'success' ? `Sinkron: ${formatRelativeTime(store.syncStatus.last_sync_at)} (${store.syncStatus.device_count ?? store.stats?.total ?? 0} modem)` : 'Sinkronisasi bermasalah' }}
@@ -53,7 +56,7 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <div class="alert-content-flex">
             <strong>Terdeteksi {{ store.stats.unresolved_alerts }} Peringatan Jaringan Aktif!</strong>
-            <p>Terdapat redaman kritis (&lt; -27 dBm), penurunan optik drastis, atau inform TR-069 macet. Klik untuk melihat rincian.</p>
+            <p>Terdapat redaman kritis (&lt; -27 dBm atau &gt; -4 dBm), penurunan optik drastis, atau inform TR-069 macet. Klik untuk melihat rincian.</p>
           </div>
           <button class="btn btn-sm btn-outline-white" @click.stop="isAnalyticsModalOpen = true">Lihat Rincian &rarr;</button>
         </div>
@@ -65,6 +68,12 @@
             <strong>Peringatan Sinkronisasi GenieACS</strong>
             <p>{{ store.syncStatus.error }}. Data terakhir berhasil disinkronkan: {{ formatRelativeTime(store.syncStatus.last_sync_at) }}</p>
           </div>
+        </div>
+
+        <!-- Store Load Error Banner -->
+        <div v-if="store.error" class="alert-box alert-box--error fade-in" style="justify-content: space-between; align-items: center;">
+          <span>{{ store.error }}</span>
+          <button class="btn btn-sm btn-outline" @click="fetchData(store.pagination.current_page)">Coba Lagi</button>
         </div>
 
         <!-- Success/Error Toast Notification -->
@@ -128,7 +137,7 @@
           <div
             :class="['stat-card', 'stat-critical', 'stat-card--clickable', { 'stat-card--active': activeStatusFilter === 'critical_rx' }]"
             @click="setStatusFilter('critical_rx')"
-            title="Klik untuk filter Redaman Kritis (< -25 dBm / > -8 dBm)"
+            title="Klik untuk filter Redaman Kritis (< -27 dBm / > -4 dBm)"
           >
             <div class="stat-icon-wrap">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -178,7 +187,7 @@
             @click="setStatusFilter('unprovisioned')"
             title="Klik untuk filter ONT Baru yang belum diprovisioning"
           >
-            <div class="stat-icon-wrap" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24;">
+            <div class="stat-icon-wrap">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             </div>
             <div class="stat-info">
@@ -193,16 +202,20 @@
         <section class="filter-bar-card fade-in">
           <div class="filter-bar-left">
             <!-- Search Input -->
-            <div class="search-wrap">
-              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <input
-                v-model="searchQuery"
-                @keyup.enter="handleSearch"
-                type="text"
-                placeholder="Cari SN, MAC, PPPoE username, SSID, IP..."
-                class="input-modern search-input"
-              >
-              <button v-if="searchQuery" class="search-clear-btn" @click="clearSearch" title="Hapus pencarian">×</button>
+            <div class="search-group">
+              <div class="search-wrap">
+                <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input
+                  v-model="searchQuery"
+                  @input="handleSearchInput"
+                  @keyup.enter="handleSearch"
+                  type="text"
+                  placeholder="Cari SN, MAC, PPPoE username, SSID, IP..."
+                  class="input-modern search-input"
+                >
+                <button v-if="searchQuery" class="search-clear-btn" @click="clearSearch" title="Hapus pencarian">×</button>
+              </div>
+              <button class="btn btn-secondary btn-sm" @click="handleSearch" title="Cari sekarang">Cari</button>
             </div>
 
             <!-- Status Dropdown -->
@@ -211,14 +224,25 @@
                 <option value="all">Semua Status</option>
                 <option value="online">Online</option>
                 <option value="offline">Offline</option>
-                <option value="critical_rx">Redaman Kritis (&lt; -25 / &gt; -8 dBm)</option>
-                <option value="warning_rx">Redaman Peringatan (-25 s/d -27 dBm)</option>
+                <option value="critical_rx">Redaman Kritis (&lt; -27 / &gt; -4 dBm)</option>
+                <option value="warning_rx">Redaman Peringatan (-25..-27 / -8..-4 dBm)</option>
                 <option value="good_rx">Redaman Bagus (-8 s/d -25 dBm)</option>
                 <option value="unlinked">Tanpa Akun PPPoE</option>
                 <option value="stale">Stale (Tidak Melapor &gt; 24 Jam)</option>
                 <option value="new_ont">ONT Baru (24 Jam Terakhir)</option>
                 <option value="unprovisioned">Belum Provisioning</option>
                 <option value="provisioned">Sudah Provisioning</option>
+              </select>
+            </div>
+
+            <!-- Area Dropdown -->
+            <div class="filter-select-wrap">
+              <select v-model="activeAreaFilter" @change="handleFilterChange" class="select-modern">
+                <option value="all">Semua Wilayah</option>
+                <option value="__none__">Belum Terpetakan</option>
+                <option v-for="a in areaList" :key="a.name" :value="a.name">
+                  {{ a.name }} ({{ a.count }})
+                </option>
               </select>
             </div>
 
@@ -250,6 +274,7 @@
               <span class="per-page-label">Tampilkan:</span>
               <select v-model="perPage" @change="handleFilterChange" class="select-modern select-compact">
                 <option :value="15">15</option>
+                <option :value="20">20</option>
                 <option :value="25">25</option>
                 <option :value="50">50</option>
                 <option :value="100">100</option>
@@ -603,6 +628,7 @@
           :show="isAnalyticsModalOpen"
           @close="isAnalyticsModalOpen = false"
           @updated="onAlertsUpdated"
+          @open-device="handleOpenDeviceFromAlert"
         />
 
         <!-- Parameter Prompt Modal for Bulk Operations -->
@@ -705,7 +731,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, reactive } from 'vue'
+import { ref, computed, onMounted, onUnmounted, reactive } from 'vue'
 import { useAcsStore } from '../stores/acsStore'
 import { useAuthStore } from '../stores/authStore'
 import SidebarNav from '../components/SidebarNav.vue'
@@ -723,7 +749,10 @@ const sidebarOpen = ref(false)
 const searchQuery = ref('')
 const activeStatusFilter = ref('all')
 const activeVendorFilter = ref('all')
+const activeAreaFilter = ref('all')
 const perPage = ref(20)
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+let notificationTimer: ReturnType<typeof setTimeout> | null = null
 
 const notification = ref('')
 const notificationType = ref('success')
@@ -756,7 +785,17 @@ const quickProvisionModal = reactive({
 
 // Check if any filter is active
 const isFiltered = computed(() => {
-  return searchQuery.value.trim() !== '' || activeStatusFilter.value !== 'all' || activeVendorFilter.value !== 'all'
+  return searchQuery.value.trim() !== '' || activeStatusFilter.value !== 'all' || activeVendorFilter.value !== 'all' || activeAreaFilter.value !== 'all'
+})
+
+// Area list formatted from stats
+const areaList = computed(() => {
+  const areas = store.stats?.areas
+  if (!areas || !Array.isArray(areas)) return []
+  return areas.map((a: any) => ({
+    name: a.area_tag,
+    count: a.count
+  }))
 })
 
 // Vendor list formatted from stats
@@ -786,18 +825,35 @@ const toggleAll = (e: Event) => {
 
 // Data fetching helper
 const fetchData = (page: number = 1) => {
+  cancelBulkSelection()
   store.fetchDevices(page, searchQuery.value, {
     status: activeStatusFilter.value,
     vendor: activeVendorFilter.value,
+    area: activeAreaFilter.value,
     per_page: perPage.value
   })
 }
 
+const handleSearchInput = () => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  searchDebounceTimer = setTimeout(() => {
+    fetchData(1)
+  }, 350)
+}
+
 const handleSearch = () => {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
   fetchData(1)
 }
 
 const clearSearch = () => {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
   searchQuery.value = ''
   fetchData(1)
 }
@@ -812,9 +868,14 @@ const setStatusFilter = (status: string) => {
 }
 
 const resetAllFilters = () => {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
   searchQuery.value = ''
   activeStatusFilter.value = 'all'
   activeVendorFilter.value = 'all'
+  activeAreaFilter.value = 'all'
   fetchData(1)
 }
 
@@ -910,6 +971,7 @@ const executeDangerModal = async (confirmationText: string) => {
         action: 'factory_reset',
         params: { confirmation_phrase: confirmationText },
         selectAllMatching: selectAllMatching.value,
+        filterArea: activeAreaFilter.value === 'all' ? '' : activeAreaFilter.value,
         filterSearch: searchQuery.value,
         filterVendor: activeVendorFilter.value,
         filterStatus: activeStatusFilter.value
@@ -965,16 +1027,16 @@ const executeBulkPrompt = async () => {
   const params: any = {}
 
   if (action === 'set_admin_password') {
-    if (!bulkPromptModal.inputValue.trim()) {
-      alert('Kata sandi baru wajib diisi.')
+    if (!String(bulkPromptModal.inputValue || '').trim()) {
+      showNotification('Kata sandi baru wajib diisi.', 'error')
       return
     }
-    params.admin_password = bulkPromptModal.inputValue.trim()
+    params.admin_password = String(bulkPromptModal.inputValue).trim()
   } else if (action === 'set_inform_interval') {
     params.inform_interval = Number(bulkPromptModal.inputValue) || 300
   } else if (action === 'apply_profile') {
     if (!bulkPromptModal.selectedProfileId) {
-      alert('Pilih profil provisioning terlebih dahulu.')
+      showNotification('Pilih profil provisioning terlebih dahulu.', 'error')
       return
     }
     params.profile_id = bulkPromptModal.selectedProfileId
@@ -988,6 +1050,7 @@ const executeBulkPrompt = async () => {
       action: action,
       params: params,
       selectAllMatching: selectAllMatching.value,
+      filterArea: activeAreaFilter.value === 'all' ? '' : activeAreaFilter.value,
       filterSearch: searchQuery.value,
       filterVendor: activeVendorFilter.value,
       filterStatus: activeStatusFilter.value
@@ -1021,7 +1084,7 @@ const handleBulkAction = async (action: string) => {
     dangerModal.confirmButtonText = `Eksekusi Reset ${targetCount} ONT`
     dangerModal.targetSummary = {
       'Jumlah Target': `${targetCount} perangkat`,
-      'Filter Aktif': isFiltered.value ? `${activeStatusFilter.value} / ${activeVendorFilter.value}` : 'Pilihan manual'
+      'Filter Aktif': isFiltered.value ? `${activeStatusFilter.value} / ${activeVendorFilter.value} / ${activeAreaFilter.value}` : 'Pilihan manual'
     }
     dangerModal.error = ''
     dangerModal.loading = false
@@ -1039,6 +1102,7 @@ const handleBulkAction = async (action: string) => {
         deviceIds: selectAllMatching.value ? [] : selectedDevices.value,
         action: action,
         selectAllMatching: selectAllMatching.value,
+        filterArea: activeAreaFilter.value === 'all' ? '' : activeAreaFilter.value,
         filterSearch: searchQuery.value,
         filterVendor: activeVendorFilter.value,
         filterStatus: activeStatusFilter.value
@@ -1099,45 +1163,62 @@ const onAlertsUpdated = () => {
   fetchData(store.pagination.current_page)
 }
 
-// CSV Export
+const handleOpenDeviceFromAlert = (alertDevice: any) => {
+  if (!alertDevice?.id) return
+  const matched = store.devices.find((d: any) => d.id === alertDevice.id)
+  isAnalyticsModalOpen.value = false
+  openModal(matched || alertDevice)
+}
+
+// CSV Export (Blob + UTF-8 BOM + RFC-4180 quote escaping)
+const escapeCsvCell = (val: any) => {
+  if (val === null || val === undefined) return '""'
+  return `"${String(val).replace(/"/g, '""')}"`
+}
+
 const exportCsv = () => {
   if (store.devices.length === 0) return
 
-  const headers = ['ID', 'Serial Number', 'MAC Address', 'Vendor', 'Model', 'Status', 'PPPoE Username', 'IP Address', 'RX Power (dBm)', 'WiFi SSID', '5G Capable', 'Last Inform']
+  const headers = ['ID', 'Serial Number', 'MAC Address', 'Vendor', 'Model', 'Wilayah', 'Status', 'PPPoE Username', 'IP Address', 'RX Power (dBm)', 'WiFi SSID', '5G Capable', 'Last Inform']
   const rows = store.devices.map((d: any) => [
     d.id,
-    `"${d.serial_number || ''}"`,
-    `"${d.mac_address || ''}"`,
-    `"${d.vendor || ''}"`,
-    `"${d.model || ''}"`,
-    d.status,
-    `"${d.pppoe_username || ''}"`,
-    d.ip_address || '',
-    d.rx_power_dbm !== null ? d.rx_power_dbm : '',
-    `"${d.wifi_ssid || ''}"`,
+    escapeCsvCell(d.serial_number || ''),
+    escapeCsvCell(d.mac_address || ''),
+    escapeCsvCell(d.vendor || ''),
+    escapeCsvCell(d.model || ''),
+    escapeCsvCell(d.area_tag || ''),
+    escapeCsvCell(d.status || ''),
+    escapeCsvCell(d.pppoe_username || ''),
+    escapeCsvCell(d.ip_address || ''),
+    d.rx_power_dbm !== null && d.rx_power_dbm !== undefined ? d.rx_power_dbm : '',
+    escapeCsvCell(d.wifi_ssid || ''),
     d.has_5g ? 'Yes' : 'No',
-    `"${d.last_inform_at || ''}"`
+    escapeCsvCell(d.last_inform_at || '')
   ])
 
-  const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n')
-  const encodedUri = encodeURI(csvContent)
+  const csvBody = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n')
+  const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
-  link.setAttribute('href', encodedUri)
+  link.setAttribute('href', url)
   const nowStr = new Date().toISOString().slice(0, 10)
   link.setAttribute('download', `acs_devices_${nowStr}.csv`)
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
+  URL.revokeObjectURL(url)
 
   showNotification('Data modem berhasil diekspor ke file CSV.')
 }
 
 // Formatters
 const showNotification = (msg: string, type: string = 'success') => {
+  if (notificationTimer) clearTimeout(notificationTimer)
   notification.value = msg
   notificationType.value = type
-  setTimeout(() => {
+  notificationTimer = setTimeout(() => {
     notification.value = ''
+    notificationTimer = null
   }, 4500)
 }
 
@@ -1149,10 +1230,11 @@ const getDbmClass = (power: number | null) => {
 }
 
 const getDbmTooltip = (power: number | null) => {
-  if (power === null) return 'Redaman optik tidak terdeteksi / modem offline'
-  if (power >= -25 && power <= -8) return 'Kualitas sinyal optik sangat baik'
-  if (power < -25 && power >= -27) return 'Sinyal optik mulai menurun (warning)'
-  return 'Sinyal optik kritis (berpotensi gangguan / RTO)'
+  if (power === null || power === undefined) return 'Redaman optik tidak terdeteksi / modem offline'
+  if (power >= -25 && power <= -8) return 'Kualitas sinyal optik baik (-8 s/d -25 dBm)'
+  if (power < -25 && power >= -27) return 'Sinyal optik mulai menurun / waspada (-25 s/d -27 dBm)'
+  if (power > -8 && power <= -4) return 'Sinyal optik terlalu kuat / waspada (-8 s/d -4 dBm)'
+  return 'Sinyal optik kritis (< -27 atau > -4 dBm, berpotensi gangguan / RTO)'
 }
 
 const formatRelativeTime = (dateStr: string | null) => {
@@ -1197,6 +1279,13 @@ const getInformClass = (dateStr: string | null) => {
   return 'inform-dead'
 }
 
+const handleGlobalKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') {
+    if (bulkPromptModal.open) bulkPromptModal.open = false
+    else if (quickProvisionModal.open) quickProvisionModal.open = false
+  }
+}
+
 onMounted(() => {
   store.fetchStats()
   fetchData(1)
@@ -1206,6 +1295,13 @@ onMounted(() => {
   if (auth.isAdmin) {
     store.fetchAlertRules()
   }
+  window.addEventListener('keydown', handleGlobalKeydown)
+})
+
+onUnmounted(() => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  if (notificationTimer) clearTimeout(notificationTimer)
+  window.removeEventListener('keydown', handleGlobalKeydown)
 })
 </script>
 
@@ -1248,6 +1344,31 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 
+.role-access-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.role-admin {
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+  color: #fda4af;
+}
+.role-t2 {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #7dd3fc;
+}
+.role-t1 {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #6ee7b7;
+}
+
 .sync-badge {
   display: inline-flex;
   align-items: center;
@@ -1284,7 +1405,8 @@ onMounted(() => {
 }
 .header-action-buttons {
   display: flex;
-  gap: 0.75rem;
+  flex-wrap: wrap;
+  gap: 0.65rem;
   align-items: center;
 }
 
@@ -1300,8 +1422,8 @@ onMounted(() => {
 /* ── Interactive Analytics Cards ────────────────────────── */
 .analytics-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 12px;
   margin-bottom: 20px;
 }
 .stat-card {
@@ -1309,10 +1431,11 @@ onMounted(() => {
   background: var(--surface-1);
   border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: 14px;
-  padding: 16px;
+  padding: 14px 12px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
+  min-width: 0;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   cursor: pointer;
@@ -1359,14 +1482,15 @@ onMounted(() => {
 .stat-warning .stat-icon-wrap { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
 .stat-stale .stat-icon-wrap { background: rgba(168, 85, 247, 0.1); color: #a855f7; }
 
-.stat-info { display: flex; flex-direction: column; }
+.stat-info { display: flex; flex-direction: column; min-width: 0; }
 .stat-title {
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 600;
   color: var(--text-3);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   margin-bottom: 2px;
+  line-height: 1.25;
 }
 .stat-value {
   font-size: 1.35rem;
@@ -1404,11 +1528,18 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
 }
+.search-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 260px;
+  flex: 1;
+  max-width: 440px;
+}
 .search-wrap {
   position: relative;
-  min-width: 280px;
   flex: 1;
-  max-width: 400px;
+  min-width: 0;
 }
 .search-icon {
   position: absolute;
@@ -1885,16 +2016,19 @@ onMounted(() => {
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
   background: rgba(15, 23, 42, 0.95);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(56, 189, 248, 0.3);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5), 0 0 20px rgba(56, 189, 248, 0.1);
-  padding: 10px 20px;
-  border-radius: 100px;
+  padding: 10px 18px;
+  border-radius: 18px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 20px;
+  gap: 12px 16px;
   z-index: 100;
 }
 .bulk-info { font-size: 0.85rem; color: var(--text-2); }
@@ -1906,7 +2040,7 @@ onMounted(() => {
   border-radius: 10px;
   margin-right: 4px;
 }
-.bulk-actions { display: flex; gap: 8px; }
+.bulk-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 .fade-in-up { animation: fadeInUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 @keyframes fadeInUp {
@@ -2071,14 +2205,17 @@ onMounted(() => {
 }
 
 /* Responsive */
-@media (max-width: 1200px) {
-  .analytics-grid { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1440px) {
+  .analytics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 1024px) {
+  .analytics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 768px) {
   .dashboard__content { padding: 16px; }
-  .analytics-grid { grid-template-columns: repeat(2, 1fr); }
+  .analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filter-bar-card { flex-direction: column; align-items: stretch; }
   .filter-bar-left { flex-direction: column; align-items: stretch; }
-  .search-wrap { max-width: none; min-width: auto; }
+  .search-group { max-width: none; min-width: auto; }
 }
 </style>

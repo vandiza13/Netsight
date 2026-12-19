@@ -19,6 +19,10 @@
 
       <!-- Body -->
       <div class="modal-body custom-scrollbar">
+        <div v-if="feedbackMsg" :class="['alert-inline', feedbackType === 'success' ? 'alert-success' : 'alert-danger']">
+          {{ feedbackMsg }}
+        </div>
+
         <!-- View Mode: List vs Form -->
         <div v-if="mode === 'list'" class="profile-list-view">
           <div class="actions-bar">
@@ -40,7 +44,7 @@
             <div class="empty-icon">📋</div>
             <h4>Belum Ada Profil Provisioning</h4>
             <p>Buat profil pertama Anda untuk mengotomatiskan setup modem pelanggan baru.</p>
-            <button class="btn btn-primary btn-sm mt-3" @click="openCreateForm">+ Buat Profil</button>
+            <button v-if="auth.isAdmin" class="btn btn-primary btn-sm mt-3" @click="openCreateForm">+ Buat Profil</button>
           </div>
 
           <!-- Profiles Cards Grid -->
@@ -243,9 +247,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch } from 'vue'
+import { ref, reactive, watch, onUnmounted } from 'vue'
 import { useAcsStore } from '../stores/acsStore'
 import { useAuthStore } from '../stores/authStore'
+import { useToastStore } from '../stores/toastStore'
 
 const props = defineProps({
   show: {
@@ -257,11 +262,25 @@ const props = defineProps({
 const emit = defineEmits(['close', 'updated'])
 const store = useAcsStore()
 const auth = useAuthStore()
+const toast = useToastStore()
 
 const mode = ref<'list' | 'form'>('list')
 const isLoading = ref(false)
 const isSaving = ref(false)
 const profiles = ref<any[]>([])
+const feedbackMsg = ref('')
+const feedbackType = ref<'success' | 'danger'>('success')
+let feedbackTimer: ReturnType<typeof setTimeout> | null = null
+
+const showFeedback = (msg: string, type: 'success' | 'danger' = 'success') => {
+  if (feedbackTimer) clearTimeout(feedbackTimer)
+  feedbackMsg.value = msg
+  feedbackType.value = type
+  feedbackTimer = setTimeout(() => {
+    feedbackMsg.value = ''
+    feedbackTimer = null
+  }, 4000)
+}
 
 const form = reactive({
   id: null as number | null,
@@ -329,12 +348,15 @@ const openEditForm = (prof: any) => {
 const handleSubmit = async () => {
   isSaving.value = true
   try {
-    await store.saveProfile(form)
+    const res = await store.saveProfile(form)
     await loadProfiles()
     mode.value = 'list'
+    const msg = res?.message || 'Profil provisioning berhasil disimpan.'
+    showFeedback(msg, 'success')
+    toast.success(msg)
     emit('updated')
   } catch (err: any) {
-    alert(err.message || 'Gagal menyimpan profil.')
+    showFeedback(err.message || 'Gagal menyimpan profil.', 'danger')
   } finally {
     isSaving.value = false
   }
@@ -343,11 +365,14 @@ const handleSubmit = async () => {
 const handleDelete = async (prof: any) => {
   if (confirm(`Apakah Anda yakin ingin menghapus profil "${prof.name}"?`)) {
     try {
-      await store.deleteProfile(prof.id)
+      const res = await store.deleteProfile(prof.id)
       await loadProfiles()
+      const msg = res?.message || `Profil "${prof.name}" berhasil dihapus.`
+      showFeedback(msg, 'success')
+      toast.success(msg)
       emit('updated')
     } catch (err: any) {
-      alert(err.message || 'Gagal menghapus profil.')
+      showFeedback(err.message || 'Gagal menghapus profil.', 'danger')
     }
   }
 }
@@ -356,11 +381,27 @@ const close = () => {
   emit('close')
 }
 
+const handleKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && props.show) {
+    if (mode.value === 'form') mode.value = 'list'
+    else close()
+  }
+}
+
 watch(() => props.show, (newVal) => {
   if (newVal) {
     mode.value = 'list'
+    feedbackMsg.value = ''
     loadProfiles()
+    window.addEventListener('keydown', handleKeydown)
+  } else {
+    window.removeEventListener('keydown', handleKeydown)
   }
+})
+
+onUnmounted(() => {
+  if (feedbackTimer) clearTimeout(feedbackTimer)
+  window.removeEventListener('keydown', handleKeydown)
 })
 </script>
 
@@ -442,6 +483,23 @@ watch(() => props.show, (newVal) => {
 .close-btn:hover {
   color: #f8fafc;
   background: rgba(255, 255, 255, 0.1);
+}
+
+.alert-inline {
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  margin-bottom: 1rem;
+}
+.alert-success {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #6ee7b7;
+}
+.alert-danger {
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+  color: #fda4af;
 }
 
 .modal-body {

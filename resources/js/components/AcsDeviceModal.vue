@@ -124,9 +124,9 @@
                   </linearGradient>
                 </defs>
 
-                <!-- Threshold reference lines: -25 dBm & -8 dBm -->
-                <line x1="0" y1="85" x2="500" y2="85" stroke="rgba(245, 158, 11, 0.3)" stroke-dasharray="4" stroke-width="1"/>
-                <text x="6" y="81" fill="#f59e0b" font-size="9" opacity="0.7">-25 dBm (Batas Waspada)</text>
+                <!-- Threshold reference lines: -25 dBm -->
+                <line x1="0" :y1="sparklineThresholdY" x2="500" :y2="sparklineThresholdY" stroke="rgba(245, 158, 11, 0.35)" stroke-dasharray="4" stroke-width="1"/>
+                <text x="6" :y="Math.max(10, sparklineThresholdY - 4)" fill="#f59e0b" font-size="9" opacity="0.8">-25 dBm (Batas Waspada)</text>
 
                 <!-- Area fill -->
                 <path :d="sparklineAreaPath" fill="url(#rxGradient)"/>
@@ -140,7 +140,7 @@
                   :cx="pt.x"
                   :cy="pt.y"
                   r="3.5"
-                  :fill="pt.val < -27 ? '#f43f5e' : (pt.val < -25 ? '#f59e0b' : '#10b981')"
+                  :fill="(pt.val < -27 || pt.val > -4) ? '#f43f5e' : ((pt.val < -25 || pt.val > -8) ? '#f59e0b' : '#10b981')"
                   stroke="#0f172a"
                   stroke-width="1.5"
                 >
@@ -149,7 +149,7 @@
               </svg>
 
               <div class="sparkline-labels flex-between text-xs text-muted mt-1">
-                <span>7 hari lalu</span>
+                <span>{{ sparklineStartLabel }}</span>
                 <span>Sekarang ({{ device?.rx_power_dbm ?? 'N/A' }} dBm)</span>
               </div>
             </div>
@@ -159,6 +159,29 @@
               <p>Belum ada riwayat redaman tersimpan.</p>
               <span class="text-xs opacity-75">Snapshot otomatis dicatat setiap 30 menit saat sinkronisasi ACS.</span>
             </div>
+          </div>
+
+          <!-- Area / Wilayah Tag Card -->
+          <div class="glass-card mb-4">
+            <div class="flex-between align-center">
+              <h4 class="card-title mb-0">Tag Wilayah / ODP</h4>
+              <span v-if="!auth.isTier2" class="rbac-lock-note">🔒 Khusus NOC Tier 2+</span>
+            </div>
+            <form @submit.prevent="saveAreaTag" class="flex gap-2 mt-3">
+              <input
+                v-model="areaTagInput"
+                type="text"
+                maxlength="100"
+                class="input-glass flex-1"
+                :disabled="!auth.isTier2"
+                placeholder="Contoh: ODP-BARAT-01 atau Area Utara"
+              >
+              <button v-if="auth.isTier2" type="submit" :disabled="isSavingTag" class="btn btn-primary btn-sm">
+                <span v-if="isSavingTag" class="spinning mr-1">⟳</span>
+                {{ isSavingTag ? 'Menyimpan...' : 'Simpan Tag' }}
+              </button>
+            </form>
+            <p class="text-xs text-muted mt-1 mb-0">Digunakan untuk filter wilayah, skor kesehatan area, dan pencocokan peta topologi.</p>
           </div>
 
           <!-- PPPoE Form -->
@@ -266,7 +289,7 @@
                 </div>
               </div>
 
-              <div class="band-card-body grid-2-col" v-if="radio2g.isEditing || !radio2g.isEditing">
+              <div class="band-card-body grid-2-col">
                 <div class="form-group">
                   <label class="form-label">WiFi Toggle</label>
                   <label class="switch-ios">
@@ -303,6 +326,7 @@
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
                         <span>QR WiFi</span>
                       </button>
+                      <span v-if="ssid.hide" class="badge-glass warning">Sembunyi</span>
                       <span v-if="ssid.enabled" class="badge-glass good">Aktif</span>
                       <span v-else class="badge-glass muted">Nonaktif</span>
                     </div>
@@ -311,37 +335,50 @@
                   <div class="ssid-card-body grid-2-col mt-3">
                     <div class="form-group">
                       <label class="form-label">Password WiFi</label>
-                      <div class="input-action-wrap">
+                      <div class="input-inline-group">
                         <input
                           v-if="ssid.isEditing"
                           v-model="ssid.passkey"
                           :type="showWifiPass[ssid.index] ? 'text' : 'password'"
-                          class="input-glass input-sm"
+                          class="input-glass input-sm flex-1"
                           placeholder="Password minimal 8 karakter"
                         >
-                        <div v-else class="val-text flex align-center gap-2">
+                        <div v-else class="val-text flex-1">
                           <span>{{ showWifiPass[ssid.index] ? (ssid.passkey || '(Kosong/Open)') : '••••••••' }}</span>
                         </div>
-                        <button type="button" @click="toggleShowWifiPass(ssid.index)" class="input-action-btn" :title="showWifiPass[ssid.index] ? 'Sembunyikan' : 'Lihat password'">
-                          <svg v-if="!showWifiPass[ssid.index]" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                          <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
-                        </button>
-                        <button v-if="ssid.passkey" type="button" class="btn-copy-tiny" @click="copyText(ssid.passkey, 'Password WiFi')" title="Salin password">
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                        </button>
+                        <div class="input-inline-actions">
+                          <button type="button" @click="toggleShowWifiPass(ssid.index)" class="icon-action-inline" :title="showWifiPass[ssid.index] ? 'Sembunyikan' : 'Lihat password'">
+                            <svg v-if="!showWifiPass[ssid.index]" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+                          </button>
+                          <button v-if="ssid.passkey" type="button" class="icon-action-inline" @click="copyText(ssid.passkey, 'Password WiFi')" title="Salin password">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                          </button>
+                        </div>
                       </div>
                     </div>
 
                     <div class="form-group">
                       <label class="form-label">Enkripsi / Keamanan</label>
                       <select v-if="ssid.isEditing" v-model="ssid.security_type" class="input-glass input-sm">
-                        <option value="WPAand11i">WPA/WPA2-PSK (Rekomendasi)</option>
-                        <option value="11i">WPA2-PSK</option>
-                        <option value="WPA">WPA-PSK</option>
-                        <option value="None">Open (Tanpa Password)</option>
+                        <option value="WPA/WPA2-PSK">WPA/WPA2-PSK (Rekomendasi)</option>
+                        <option value="WPA2-PSK">WPA2-PSK</option>
+                        <option value="WPA-PSK">WPA-PSK</option>
+                        <option value="Open">Open (Tanpa Password)</option>
                       </select>
                       <div v-else class="val-text">{{ ssid.security_type }}</div>
                     </div>
+                  </div>
+
+                  <div v-if="ssid.isEditing" class="ssid-toggle-row mt-3">
+                    <label class="check-inline">
+                      <input type="checkbox" v-model="ssid.enabled">
+                      <span>Aktifkan SSID</span>
+                    </label>
+                    <label class="check-inline">
+                      <input type="checkbox" v-model="ssid.hide">
+                      <span>Sembunyikan SSID (Hidden)</span>
+                    </label>
                   </div>
 
                   <div class="ssid-card-footer mt-3 flex-end gap-2">
@@ -375,6 +412,23 @@
                 </div>
               </div>
 
+              <div class="band-card-body grid-2-col">
+                <div class="form-group">
+                  <label class="form-label">WiFi 5G Toggle</label>
+                  <label class="switch-ios">
+                    <input type="checkbox" v-model="radio5g.wifi_enabled" :disabled="!radio5g.isEditing">
+                    <span class="slider round"></span>
+                  </label>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Channel 5 GHz</label>
+                  <select v-model="radio5g.channel" :disabled="!radio5g.isEditing" class="input-glass">
+                    <option value="0">Auto</option>
+                    <option v-for="ch in channels5g" :key="ch" :value="ch">Channel {{ ch }}</option>
+                  </select>
+                </div>
+              </div>
+
               <!-- SSIDs for 5Ghz -->
               <div class="ssid-cards-container">
                 <div v-for="ssid in ssids5g" :key="ssid.index" class="ssid-card" :class="{'ssid-disabled': !ssid.enabled}">
@@ -389,6 +443,7 @@
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
                         <span>QR WiFi</span>
                       </button>
+                      <span v-if="ssid.hide" class="badge-glass warning">Sembunyi</span>
                       <span v-if="ssid.enabled" class="badge-glass good">Aktif</span>
                       <span v-else class="badge-glass muted">Nonaktif</span>
                     </div>
@@ -397,26 +452,50 @@
                   <div class="ssid-card-body grid-2-col mt-3">
                     <div class="form-group">
                       <label class="form-label">Password WiFi 5G</label>
-                      <div class="input-action-wrap">
+                      <div class="input-inline-group">
                         <input
                           v-if="ssid.isEditing"
                           v-model="ssid.passkey"
                           :type="showWifiPass[ssid.index] ? 'text' : 'password'"
-                          class="input-glass input-sm"
+                          class="input-glass input-sm flex-1"
                           placeholder="Password minimal 8 karakter"
                         >
-                        <div v-else class="val-text flex align-center gap-2">
+                        <div v-else class="val-text flex-1">
                           <span>{{ showWifiPass[ssid.index] ? (ssid.passkey || '(Kosong/Open)') : '••••••••' }}</span>
                         </div>
-                        <button type="button" @click="toggleShowWifiPass(ssid.index)" class="input-action-btn">
-                          <svg v-if="!showWifiPass[ssid.index]" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                          <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
-                        </button>
-                        <button v-if="ssid.passkey" type="button" class="btn-copy-tiny" @click="copyText(ssid.passkey, 'Password WiFi')" title="Salin password">
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                        </button>
+                        <div class="input-inline-actions">
+                          <button type="button" @click="toggleShowWifiPass(ssid.index)" class="icon-action-inline" :title="showWifiPass[ssid.index] ? 'Sembunyikan' : 'Lihat password'">
+                            <svg v-if="!showWifiPass[ssid.index]" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+                          </button>
+                          <button v-if="ssid.passkey" type="button" class="icon-action-inline" @click="copyText(ssid.passkey, 'Password WiFi')" title="Salin password">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                          </button>
+                        </div>
                       </div>
                     </div>
+
+                    <div class="form-group">
+                      <label class="form-label">Enkripsi / Keamanan</label>
+                      <select v-if="ssid.isEditing" v-model="ssid.security_type" class="input-glass input-sm">
+                        <option value="WPA/WPA2-PSK">WPA/WPA2-PSK (Rekomendasi)</option>
+                        <option value="WPA2-PSK">WPA2-PSK</option>
+                        <option value="WPA-PSK">WPA-PSK</option>
+                        <option value="Open">Open (Tanpa Password)</option>
+                      </select>
+                      <div v-else class="val-text">{{ ssid.security_type }}</div>
+                    </div>
+                  </div>
+
+                  <div v-if="ssid.isEditing" class="ssid-toggle-row mt-3">
+                    <label class="check-inline">
+                      <input type="checkbox" v-model="ssid.enabled">
+                      <span>Aktifkan SSID</span>
+                    </label>
+                    <label class="check-inline">
+                      <input type="checkbox" v-model="ssid.hide">
+                      <span>Sembunyikan SSID (Hidden)</span>
+                    </label>
                   </div>
 
                   <div class="ssid-card-footer mt-3 flex-end gap-2">
@@ -511,7 +590,7 @@
                   <span class="spinning">⟳</span> Menguji koneksi ({{ pingElapsed }}s)...
                 </span>
               </div>
-              <p class="text-xs text-muted mb-3">Modem menembakkan 3 paket ICMP langsung dari interface WAN.</p>
+              <p class="text-xs text-muted mb-3">Modem menembakkan 4 paket ICMP langsung dari interface WAN.</p>
 
               <div class="flex gap-2">
                 <input v-model="pingForm.host" type="text" class="input-glass flex-1 text-mono" placeholder="Target IP / Host e.g. 8.8.8.8">
@@ -525,20 +604,21 @@
               <!-- Terminal Ping Result Box -->
               <div v-if="pingResult" class="terminal-box mt-3">
                 <div class="terminal-header flex-between">
-                  <span class="terminal-title">TERMINAL OUTPUT (PING {{ pingForm.host }})</span>
-                  <span class="badge-glass" :class="pingResult.state === 'Complete' ? 'good' : 'warning'">{{ pingResult.state }}</span>
+                  <span class="terminal-title">TERMINAL OUTPUT (PING {{ pingResult.host || pingForm.host }})</span>
+                  <span class="badge-glass" :class="pingResult.state === 'Complete' ? 'good' : (pingResult.state === 'Error' ? 'critical' : 'warning')">{{ pingResult.state }}</span>
                 </div>
                 <div class="terminal-body" v-if="pingResult.state === 'Complete'">
-                  <p class="terminal-line text-slate">PING {{ pingForm.host }} 56(84) bytes of data.</p>
-                  <p class="terminal-line text-emerald">64 bytes from {{ pingForm.host }}: icmp_seq=1 time={{ pingResult.min_response_time || pingResult.avg_response_time }} ms</p>
-                  <p class="terminal-line text-emerald">64 bytes from {{ pingForm.host }}: icmp_seq=2 time={{ pingResult.avg_response_time }} ms</p>
-                  <p class="terminal-line text-emerald">64 bytes from {{ pingForm.host }}: icmp_seq=3 time={{ pingResult.max_response_time || pingResult.avg_response_time }} ms</p>
-                  <p class="terminal-line text-slate mt-2">--- {{ pingForm.host }} ping statistics ---</p>
+                  <p class="terminal-line text-slate">--- {{ pingResult.host || pingForm.host }} ping statistics ---</p>
                   <p class="terminal-line text-white">
-                    {{ (pingResult.success_count || 0) + (pingResult.failure_count || 0) }} packets transmitted, {{ pingResult.success_count }} received,
-                    {{ pingResult.failure_count > 0 ? Math.round((pingResult.failure_count / ((pingResult.success_count || 0) + pingResult.failure_count)) * 100) : 0 }}% packet loss
+                    {{ (Number(pingResult.success_count) || 0) + (Number(pingResult.failure_count) || 0) }} packets transmitted, {{ Number(pingResult.success_count) || 0 }} received,
+                    {{ pingPacketLoss }}% packet loss
                   </p>
-                  <p class="terminal-line text-cyan font-bold">rtt min/avg/max = {{ pingResult.min_response_time || '-' }}/{{ pingResult.avg_response_time || '-' }}/{{ pingResult.max_response_time || '-' }} ms</p>
+                  <p class="terminal-line font-bold" :class="Number(pingResult.success_count) > 0 ? 'text-emerald' : 'text-critical'">
+                    rtt min/avg/max = {{ pingResult.min_response_time ?? '-' }}/{{ pingResult.avg_response_time ?? '-' }}/{{ pingResult.max_response_time ?? '-' }} ms
+                  </p>
+                </div>
+                <div class="terminal-body text-critical" v-else-if="pingResult.state === 'Error'">
+                  <p class="terminal-line">Modem melaporkan kegagalan saat menjalankan ICMP Ping.</p>
                 </div>
                 <div class="terminal-body text-muted" v-else>
                   <p class="terminal-line">Perintah dikirim ke modem. Menunggu laporan hasil eksekusi...</p>
@@ -804,7 +884,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, reactive, computed } from 'vue'
+import { ref, watch, reactive, computed, onUnmounted } from 'vue'
 import QRCode from 'qrcode'
 import { useAcsStore } from '../stores/acsStore'
 import { useToastStore } from '../stores/toastStore'
@@ -887,19 +967,55 @@ const pppoeForm = reactive({
   password: ''
 })
 
+const areaTagInput = ref('')
+const isSavingTag = ref(false)
+
 // Computeds
 const totalHosts = computed(() => hosts.value.length)
 const wifiHosts = computed(() => hosts.value.filter(h => String(h.type).includes('802.11')))
 const lanHosts = computed(() => hosts.value.filter(h => !String(h.type).includes('802.11')))
 const ssids2g = computed(() => ssids.value.filter((s: any) => s.index <= 4))
 const ssids5g = computed(() => ssids.value.filter((s: any) => s.index >= 5))
+const channels5g = computed(() => {
+  const raw = String(radio5g.value?.possible_channels || '')
+  const parsed = raw.split(',').map((s: string) => s.trim()).filter((s: string) => /^\d+$/.test(s))
+  return parsed.length > 0 ? parsed : ['36', '40', '44', '48', '52', '56', '60', '64', '149', '153', '157', '161']
+})
+const pingPacketLoss = computed(() => {
+  const ok = Number(pingResult.value?.success_count) || 0
+  const fail = Number(pingResult.value?.failure_count) || 0
+  const total = ok + fail
+  if (total === 0) return 0
+  return Math.round((fail / total) * 100)
+})
 
-// Sparkline Computeds
+// Sparkline Computeds (dynamic range so strong/weak values never clip)
+const sparklineRange = computed(() => {
+  const vals = opticalHistory.value.map((p: any) => Number(p.rx_power_dbm)).filter((n: number) => !isNaN(n))
+  const minVal = vals.length ? Math.min(-32, Math.floor(Math.min(...vals) - 2)) : -32
+  const maxVal = vals.length ? Math.max(-6, Math.ceil(Math.max(...vals) + 2)) : -6
+  return { minVal, maxVal }
+})
+
+const sparklineThresholdY = computed(() => {
+  const { minVal, maxVal } = sparklineRange.value
+  const height = 120
+  const padding = 10
+  const normalized = Math.max(0, Math.min(1, (-25 - minVal) / (maxVal - minVal)))
+  return Math.round(height - padding - normalized * (height - 2 * padding))
+})
+
+const sparklineStartLabel = computed(() => {
+  if (opticalHistory.value.length === 0) return '7 hari lalu'
+  const firstDate = opticalHistory.value[0]?.recorded_at
+  if (!firstDate) return '7 hari lalu'
+  return new Date(firstDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+})
+
 const sparklinePoints = computed(() => {
   if (opticalHistory.value.length === 0) return []
   const pts = opticalHistory.value
-  const minVal = -32
-  const maxVal = -10
+  const { minVal, maxVal } = sparklineRange.value
   const width = 500
   const height = 120
   const padding = 10
@@ -933,6 +1049,19 @@ const sparklineAreaPath = computed(() => {
   return `${line} L ${last.x} 120 L ${first.x} 120 Z`
 })
 
+const handleDrawerKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && props.show) {
+    if (confirmResetModal.open) {
+      return
+    }
+    if (qrModalOpen.value) {
+      qrModalOpen.value = false
+      return
+    }
+    close()
+  }
+}
+
 // Watcher on show
 watch(() => props.show, (newVal) => {
   if (newVal && props.device) {
@@ -951,6 +1080,8 @@ watch(() => props.show, (newVal) => {
     hosts.value = []
     showWifiPass.value = {}
     opticalHistory.value = []
+    areaTagInput.value = props.device.area_tag || ''
+    qrModalOpen.value = false
 
     loadHosts()
     loadAdvancedWifi()
@@ -959,11 +1090,36 @@ watch(() => props.show, (newVal) => {
 
     pppoeForm.username = props.device.pppoe_username || ''
     pppoeForm.password = ''
+    window.addEventListener('keydown', handleDrawerKeydown)
   } else {
     stopPingPolling()
     stopTracePolling()
+    window.removeEventListener('keydown', handleDrawerKeydown)
   }
 })
+
+onUnmounted(() => {
+  stopPingPolling()
+  stopTracePolling()
+  window.removeEventListener('keydown', handleDrawerKeydown)
+})
+
+const saveAreaTag = async () => {
+  if (!props.device) return
+  isSavingTag.value = true
+  try {
+    const cleanTag = areaTagInput.value.trim()
+    const res = await store.updateDeviceTag(props.device.id, cleanTag)
+    props.device.area_tag = cleanTag || null
+    const msg = res?.message || 'Tag area perangkat berhasil diperbarui.'
+    toastStore.success(msg)
+    emit('updated', msg)
+  } catch (err: any) {
+    toastStore.error(err?.message || 'Gagal memperbarui tag area.')
+  } finally {
+    isSavingTag.value = false
+  }
+}
 
 // Metrics Loader
 const loadMetrics = async () => {
@@ -1045,8 +1201,15 @@ const loadAdvancedWifi = async () => {
   wifiError.value = ''
   try {
     const res = await store.fetchAdvancedWifi(props.device.id)
-    radio2g.value = res.radio_2g ? { ...res.radio_2g, isEditing: false, isSaving: false, _original: { ...res.radio_2g } } : null
-    radio5g.value = res.radio_5g ? { ...res.radio_5g, isEditing: false, isSaving: false, _original: { ...res.radio_5g } } : null
+    const normalizeRadio = (r: any) => r ? {
+      ...r,
+      channel: (!r.channel || r.channel === 'Auto') ? '0' : String(r.channel),
+      isEditing: false,
+      isSaving: false,
+      _original: { ...r, channel: (!r.channel || r.channel === 'Auto') ? '0' : String(r.channel) }
+    } : null
+    radio2g.value = normalizeRadio(res.radio_2g)
+    radio5g.value = normalizeRadio(res.radio_5g)
     ssids.value = (res.ssids || []).map((item: any) => ({
       ...item,
       isSaving: false,
@@ -1111,19 +1274,33 @@ const cancelEditSsid = (ssid: any) => {
 
 const saveSsid = async (ssidObj: any) => {
   if (!props.device) return
+  if (!String(ssidObj.name || '').trim()) {
+    toastStore.error('Nama SSID tidak boleh kosong.')
+    return
+  }
+  const passStr = String(ssidObj.passkey || '')
+  if (ssidObj.security_type !== 'Open' && passStr.length > 0 && passStr.length < 8) {
+    toastStore.error('Password WiFi minimal 8 karakter (atau pilih enkripsi Open).')
+    return
+  }
+
   ssidObj.isSaving = true
   try {
     const res = await store.updateAdvancedWifi(props.device.id, {
       index: ssidObj.index,
       enabled: ssidObj.enabled,
       hide: ssidObj.hide,
-      name: ssidObj.name,
+      name: String(ssidObj.name).trim(),
       security_type: ssidObj.security_type,
       max_clients: ssidObj.max_clients,
-      passkey: ssidObj.passkey
+      passkey: ssidObj.security_type === 'Open' ? '' : ssidObj.passkey
     })
+    ssidObj.name = String(ssidObj.name).trim()
     ssidObj.isEditing = false
     ssidObj._original = { ...ssidObj }
+    if (ssidObj.index === 1) {
+      props.device.wifi_ssid = ssidObj.name
+    }
     loadTasks()
     const msg = res.message || `Konfigurasi SSID ${ssidObj.index} berhasil disimpan.`
     toastStore.success(msg)
@@ -1139,11 +1316,20 @@ const toggleShowWifiPass = (idx: number) => {
   showWifiPass.value[idx] = !showWifiPass.value[idx]
 }
 
+// Wi-Fi QR escaping per ZXing spec: \, ;, ,, :, "
+const escapeWifiQrField = (val: string) => {
+  return String(val || '').replace(/([\\;,:"])/g, '\\$1')
+}
+
 // QR Code Popup
 const openQrModal = async (ssid: any) => {
   currentQrSsid.value = ssid.name || 'WiFi'
   currentQrPass.value = ssid.passkey || ''
-  const wifiString = `WIFI:T:${ssid.security_type === 'None' ? 'nopass' : 'WPA'};S:${ssid.name};P:${ssid.passkey || ''};;`
+  const isOpen = ssid.security_type === 'Open' || ssid.security_type === 'None' || !ssid.passkey
+  const escapedSsid = escapeWifiQrField(ssid.name || '')
+  const escapedPass = isOpen ? '' : escapeWifiQrField(ssid.passkey || '')
+  const hiddenFlag = ssid.hide ? 'H:true;' : ''
+  const wifiString = `WIFI:T:${isOpen ? 'nopass' : 'WPA'};S:${escapedSsid};P:${escapedPass};${hiddenFlag};`
   try {
     qrDataUrl.value = await QRCode.toDataURL(wifiString, {
       width: 280,
@@ -1153,14 +1339,16 @@ const openQrModal = async (ssid: any) => {
     qrModalOpen.value = true
   } catch (err) {
     console.error('Failed to generate QR', err)
+    toastStore.error('Gagal membuat QR Code WiFi.')
   }
 }
 
 const downloadQrCode = () => {
   if (!qrDataUrl.value) return
+  const safeName = currentQrSsid.value.replace(/[^a-zA-Z0-9_-]/g, '_') || 'wifi'
   const a = document.createElement('a')
   a.href = qrDataUrl.value
-  a.download = `wifi_qr_${currentQrSsid.value}.png`
+  a.download = `wifi_qr_${safeName}.png`
   a.click()
 }
 
@@ -1309,10 +1497,11 @@ const getRxPowerColor = (power: number | null) => {
 }
 
 const getRxQualityText = (power: number | null) => {
-  if (power === null) return 'Tidak ada pembacaan'
-  if (power >= -25 && power <= -8) return 'Sinyal Optik Sangat Bagus'
+  if (power === null || power === undefined) return 'Tidak ada pembacaan'
+  if (power >= -25 && power <= -8) return 'Sinyal Optik Baik (-8 s/d -25 dBm)'
   if (power < -25 && power >= -27) return 'Redaman Agak Tinggi (Waspada)'
-  return 'Redaman Kritis (Periksa Fiber)'
+  if (power > -8 && power <= -4) return 'Sinyal Terlalu Kuat (Waspada)'
+  return 'Redaman Kritis (Periksa Fiber / Attenuator)'
 }
 
 const reboot = async () => {
@@ -1472,6 +1661,54 @@ const close = () => {
 .input-glass {
   background: var(--surface-1); border: 1px solid var(--border);
   border-radius: 8px; padding: 8px 12px; font-size: 0.85rem; color: var(--text-1); width: 100%;
+}
+.input-glass:disabled { opacity: 0.6; cursor: not-allowed; }
+.input-inline-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.input-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.icon-action-inline {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.icon-action-inline:hover {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.1);
+}
+.ssid-toggle-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.check-inline input[type="checkbox"] {
+  accent-color: #38bdf8;
 }
 .input-action-wrap { position: relative; display: flex; align-items: center; }
 .input-action-wrap input { padding-right: 60px; }

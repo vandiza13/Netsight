@@ -46,6 +46,10 @@
       <div class="modal-body custom-scrollbar">
         <!-- TAB 1: ALERTS FEED -->
         <div v-if="activeTab === 'alerts'" class="tab-pane fade-in">
+          <div v-if="feedbackMsg" :class="['alert-inline', feedbackType === 'success' ? 'alert-success' : 'alert-danger']">
+            {{ feedbackMsg }}
+          </div>
+
           <div class="flex-between align-center mb-3">
             <span class="text-xs text-muted">
               Menampilkan peringatan telemetri aktif yang belum ditandai selesai.
@@ -85,13 +89,23 @@
                   </span>
                   <span class="alert-time">{{ formatTime(alert.created_at) }}</span>
                 </div>
-                <button
-                  class="btn-resolve"
-                  @click="handleResolve(alert.id)"
-                  title="Tandai Selesai"
-                >
-                  ✓ Selesai
-                </button>
+                <div class="alert-actions">
+                  <button
+                    v-if="alert.device?.id"
+                    class="btn-view-device"
+                    @click="emit('open-device', alert.device)"
+                    title="Buka panel detail ONT ini"
+                  >
+                    Lihat ONT &rarr;
+                  </button>
+                  <button
+                    class="btn-resolve"
+                    @click="handleResolve(alert.id)"
+                    title="Tandai Selesai"
+                  >
+                    ✓ Selesai
+                  </button>
+                </div>
               </div>
 
               <h4 class="alert-title">{{ alert.title }}</h4>
@@ -144,7 +158,7 @@
               <div class="card-icon">⚡</div>
               <div class="card-metric">
                 <span class="metric-val">{{ analytics.rx_spectrum.good || 0 }}</span>
-                <span class="metric-lbl">Bagus (-20 s/d -24 dBm)</span>
+                <span class="metric-lbl">Bagus (-20..-25 / -8..-15 dBm)</span>
               </div>
               <div class="spectrum-bar">
                 <div class="spectrum-fill bg-cyan" :style="{ width: getSpectrumPercent(analytics.rx_spectrum.good) + '%' }"></div>
@@ -157,7 +171,7 @@
               <div class="card-icon">⚠️</div>
               <div class="card-metric">
                 <span class="metric-val">{{ analytics.rx_spectrum.warning || 0 }}</span>
-                <span class="metric-lbl">Batas Waspada (-24 s/d -27 dBm)</span>
+                <span class="metric-lbl">Batas Waspada (-25..-27 / -4..-8 dBm)</span>
               </div>
               <div class="spectrum-bar">
                 <div class="spectrum-fill bg-amber" :style="{ width: getSpectrumPercent(analytics.rx_spectrum.warning) + '%' }"></div>
@@ -170,7 +184,7 @@
               <div class="card-icon">🚨</div>
               <div class="card-metric">
                 <span class="metric-val">{{ analytics.rx_spectrum.critical || 0 }}</span>
-                <span class="metric-lbl">Kritis (&lt; -27 / &gt; -8 dBm)</span>
+                <span class="metric-lbl">Kritis (&lt; -27 / &gt; -4 dBm)</span>
               </div>
               <div class="spectrum-bar">
                 <div class="spectrum-fill bg-rose" :style="{ width: getSpectrumPercent(analytics.rx_spectrum.critical) + '%' }"></div>
@@ -245,7 +259,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { useAcsStore } from '../stores/acsStore'
 import { useAuthStore } from '../stores/authStore'
 
@@ -256,7 +270,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['close', 'updated'])
+const emit = defineEmits(['close', 'updated', 'open-device'])
 const store = useAcsStore()
 const auth = useAuthStore()
 
@@ -264,6 +278,19 @@ const activeTab = ref<'alerts' | 'spectrum' | 'areas'>('alerts')
 const isLoadingAlerts = ref(false)
 const alerts = ref<any[]>([])
 const analytics = ref<any>(null)
+const feedbackMsg = ref('')
+const feedbackType = ref<'success' | 'danger'>('success')
+let feedbackTimer: ReturnType<typeof setTimeout> | null = null
+
+const showFeedback = (msg: string, type: 'success' | 'danger' = 'success') => {
+  if (feedbackTimer) clearTimeout(feedbackTimer)
+  feedbackMsg.value = msg
+  feedbackType.value = type
+  feedbackTimer = setTimeout(() => {
+    feedbackMsg.value = ''
+    feedbackTimer = null
+  }, 4000)
+}
 
 const unresolvedAlertsCount = computed(() => {
   return alerts.value.length
@@ -312,9 +339,10 @@ const handleResolve = async (id: number) => {
   try {
     await store.resolveAlert(id)
     alerts.value = alerts.value.filter(a => a.id !== id)
+    showFeedback('Peringatan berhasil ditandai selesai.', 'success')
     emit('updated')
   } catch (err: any) {
-    alert(err.message || 'Gagal menyelesaikan alert.')
+    showFeedback(err.message || 'Gagal menyelesaikan alert.', 'danger')
   }
 }
 
@@ -323,9 +351,10 @@ const handleResolveAll = async () => {
     try {
       await store.resolveAllAlerts()
       alerts.value = []
+      showFeedback('Semua peringatan aktif berhasil diselesaikan.', 'success')
       emit('updated')
     } catch (err: any) {
-      alert(err.message || 'Gagal menyelesaikan alert.')
+      showFeedback(err.message || 'Gagal menyelesaikan alert.', 'danger')
     }
   }
 }
@@ -334,10 +363,25 @@ const close = () => {
   emit('close')
 }
 
+const handleKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && props.show) {
+    close()
+  }
+}
+
 watch(() => props.show, (newVal) => {
   if (newVal) {
+    feedbackMsg.value = ''
     loadData()
+    window.addEventListener('keydown', handleKeydown)
+  } else {
+    window.removeEventListener('keydown', handleKeydown)
   }
+})
+
+onUnmounted(() => {
+  if (feedbackTimer) clearTimeout(feedbackTimer)
+  window.removeEventListener('keydown', handleKeydown)
 })
 </script>
 
@@ -515,6 +559,43 @@ watch(() => props.show, (newVal) => {
 .alert-time {
   font-size: 0.75rem;
   color: #64748b;
+}
+
+.alert-inline {
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  margin-bottom: 0.875rem;
+}
+.alert-success {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #6ee7b7;
+}
+.alert-danger {
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+  color: #fda4af;
+}
+.alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.btn-view-device {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-view-device:hover {
+  background: #38bdf8;
+  color: #0f172a;
 }
 
 .btn-resolve {

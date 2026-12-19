@@ -197,9 +197,12 @@
                   <div class="flex align-center gap-2">
                     <span :class="['severity-pill', rule.severity]">{{ rule.severity }}</span>
                     <h5 class="rule-title">{{ rule.name }}</h5>
+                    <span :class="['rule-state-pill', rule.is_active ? 'state-on' : 'state-off']">
+                      {{ rule.is_active ? 'Aktif' : 'Nonaktif' }}
+                    </span>
                   </div>
                   <span class="rule-sub">
-                    Tipe: <code>{{ rule.rule_type }}</code> &bull; Saluran: <strong>{{ rule.channel }}</strong> &bull; Cooldown: <strong>{{ rule.cooldown_minutes }} mnt</strong>
+                    Tipe: <code>{{ formatRuleType(rule.rule_type) }}</code> &bull; Saluran: <strong>{{ rule.channel }}</strong> &bull; Cooldown: <strong>{{ rule.cooldown_minutes }} mnt</strong>
                   </span>
                 </div>
                 <div class="rule-toggle">
@@ -219,9 +222,10 @@
                     <input
                       v-model.number="rule.threshold_value"
                       type="number"
-                      step="0.5"
+                      :step="getRuleStep(rule.rule_type)"
                       class="form-control form-control-sm font-mono w-28"
                     />
+                    <span class="unit-pill">{{ getRuleUnit(rule.rule_type) }}</span>
                     <button class="btn btn-primary btn-xs" @click="handleSaveRule(rule)">Simpan</button>
                   </div>
                 </div>
@@ -258,7 +262,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch } from 'vue'
+import { ref, reactive, watch, onUnmounted } from 'vue'
 import { useAcsStore } from '../stores/acsStore'
 
 const props = defineProps({
@@ -276,6 +280,33 @@ const isSaving = ref(false)
 const isTesting = ref(false)
 const feedbackMsg = ref('')
 const feedbackType = ref<'success' | 'danger'>('success')
+let feedbackTimer: ReturnType<typeof setTimeout> | null = null
+
+const getRuleUnit = (ruleType: string) => {
+  const map: Record<string, string> = {
+    rx_threshold: 'dBm',
+    rx_drop: 'dB',
+    stale_inform: 'jam',
+    weak_wifi_password: 'karakter',
+    unlinked_ont: 'ONT'
+  }
+  return map[ruleType] || 'nilai'
+}
+
+const getRuleStep = (ruleType: string) => {
+  return ['rx_threshold', 'rx_drop'].includes(ruleType) ? '0.5' : '1'
+}
+
+const formatRuleType = (ruleType: string) => {
+  const map: Record<string, string> = {
+    rx_threshold: 'Ambang Redaman RX',
+    rx_drop: 'Penurunan Optik Drastis',
+    stale_inform: 'Inform CWMP Macet',
+    weak_wifi_password: 'Sandi Wi-Fi Lemah',
+    unlinked_ont: 'ONT Belum Tertaut PPPoE'
+  }
+  return map[ruleType] || ruleType
+}
 
 const configForm = reactive({
   telegram_bot_token: '',
@@ -321,10 +352,12 @@ const loadData = async () => {
 }
 
 const showFeedback = (msg: string, type: 'success' | 'danger' = 'success') => {
+  if (feedbackTimer) clearTimeout(feedbackTimer)
   feedbackMsg.value = msg
   feedbackType.value = type
-  setTimeout(() => {
+  feedbackTimer = setTimeout(() => {
     feedbackMsg.value = ''
+    feedbackTimer = null
   }, 4000)
 }
 
@@ -383,10 +416,25 @@ const close = () => {
   emit('close')
 }
 
+const handleKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && props.show) {
+    close()
+  }
+}
+
 watch(() => props.show, (newVal) => {
   if (newVal) {
+    feedbackMsg.value = ''
     loadData()
+    window.addEventListener('keydown', handleKeydown)
+  } else {
+    window.removeEventListener('keydown', handleKeydown)
   }
+})
+
+onUnmounted(() => {
+  if (feedbackTimer) clearTimeout(feedbackTimer)
+  window.removeEventListener('keydown', handleKeydown)
 })
 </script>
 
@@ -685,6 +733,33 @@ watch(() => props.show, (newVal) => {
   background: rgba(0, 0, 0, 0.3);
   padding: 0.1rem 0.3rem;
   border-radius: 0.2rem;
+}
+
+.rule-state-pill {
+  font-size: 0.625rem;
+  font-weight: 700;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+}
+.state-on {
+  background: rgba(16, 185, 129, 0.15);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+.state-off {
+  background: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+.unit-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  white-space: nowrap;
 }
 
 .severity-pill {
