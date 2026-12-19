@@ -16,9 +16,9 @@
           <span class="dot" :class="{ 'dot--pulse': !isLivePaused }"></span>
           {{ isLivePaused ? 'PAUSED' : 'LIVE (3s)' }}
         </button>
-        <div class="icon-btn" @click="fetchInterfaces(true)" :disabled="loading" title="Refresh list">
+        <button type="button" class="icon-btn" @click="fetchInterfaces(true)" :disabled="loading" title="Refresh list">
           <span :class="{ 'spinning': loading }"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;display:inline-block;"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></span>
-        </div>
+        </button>
       </div>
     </div>
 
@@ -178,29 +178,29 @@
           </div>
 
           <div class="traffic-grid">
-            <!-- Download RX -->
+            <!-- Inbound RX -->
             <div class="traffic-card">
-              <div class="traffic-label">Download Traffic (RX)</div>
+              <div class="traffic-label">RX (In / Router Terima)</div>
               <div class="traffic-value rx">
                 {{ formatBpsParts(trafficData.rx_bps).val }} 
                 <span class="unit">{{ formatBpsParts(trafficData.rx_bps).unit }}</span>
               </div>
               <div class="traffic-pkts">{{ trafficData.rx_packet_per_sec.toLocaleString() }} pkts/sec</div>
               <svg class="spark" width="100%" height="34" viewBox="0 0 220 34" preserveAspectRatio="none">
-                <polyline fill="none" stroke="var(--cyan)" stroke-width="1.6" :points="rxSparkPoints"/>
+                <polyline v-if="rxSparkPoints" fill="none" stroke="var(--cyan)" stroke-width="1.6" :points="rxSparkPoints"/>
               </svg>
             </div>
 
-            <!-- Upload TX -->
+            <!-- Outbound TX -->
             <div class="traffic-card">
-              <div class="traffic-label">Upload Traffic (TX)</div>
+              <div class="traffic-label">TX (Out / Router Kirim)</div>
               <div class="traffic-value tx">
                 {{ formatBpsParts(trafficData.tx_bps).val }} 
                 <span class="unit">{{ formatBpsParts(trafficData.tx_bps).unit }}</span>
               </div>
               <div class="traffic-pkts">{{ trafficData.tx_packet_per_sec.toLocaleString() }} pkts/sec</div>
               <svg class="spark" width="100%" height="34" viewBox="0 0 220 34" preserveAspectRatio="none">
-                <polyline fill="none" stroke="var(--orange)" stroke-width="1.6" :points="txSparkPoints"/>
+                <polyline v-if="txSparkPoints" fill="none" stroke="var(--orange)" stroke-width="1.6" :points="txSparkPoints"/>
               </svg>
             </div>
           </div>
@@ -246,21 +246,15 @@ const trafficData = ref({
   tx_packet_per_sec: 0,
 })
 
-const rxHistory = ref<number[]>([15, 20, 18, 24, 19, 22, 17, 21, 16, 20, 18, 19, 15, 17, 20])
-const txHistory = ref<number[]>([10, 12, 9, 14, 11, 13, 10, 12, 8, 11, 10, 11, 9, 10, 12])
+const rxHistory = ref<number[]>([])
+const txHistory = ref<number[]>([])
 
 let trafficInterval: ReturnType<typeof setInterval> | null = null
+let trafficRequestSeq = 0
 
 function formatSpeed(iface: RouterInterface): string {
   if (!iface.is_running && !iface.is_disabled) return 'Down'
   if (iface.is_disabled) return 'Disabled'
-  
-  // If it's an SFP+ port, force it to 10Gbps if it's 1Gbps or null, as requested
-  const nameLower = iface.name.toLowerCase()
-  if (nameLower.includes('sfp+') || nameLower.includes('sfpplus') || nameLower.includes('10g')) {
-    return '10Gbps'
-  }
-  
   if (iface.link_speed) return iface.link_speed
   return 'Connected'
 }
@@ -331,8 +325,10 @@ function selectInterface(iface: RouterInterface) {
   }
 
   selectedInterface.value = iface
-  rxHistory.value = Array(15).fill(10)
-  txHistory.value = Array(15).fill(10)
+  trafficRequestSeq++
+  trafficData.value = { rx_bps: 0, tx_bps: 0, rx_packet_per_sec: 0, tx_packet_per_sec: 0 }
+  rxHistory.value = []
+  txHistory.value = []
 
   if (!isLivePaused.value) {
     fetchTraffic()
@@ -349,24 +345,33 @@ function selectInterface(iface: RouterInterface) {
 
 async function fetchTraffic() {
   if (!selectedInterface.value || isLivePaused.value || document.hidden) return
+  const targetName = selectedInterface.value.name
+  const reqId = ++trafficRequestSeq
+
   try {
-    const name = encodeURIComponent(selectedInterface.value.name)
+    const name = encodeURIComponent(targetName)
     const { data } = await api.get(`/routers/${props.routerId}/interfaces/${name}/traffic`)
+
+    // Abaikan response stale jika user sudah berpindah/menutup panel interface
+    if (reqId !== trafficRequestSeq || selectedInterface.value?.name !== targetName) {
+      return
+    }
+
     if (data && data.data) {
-      const rx = data.data.rx_bps || 0
-      const tx = data.data.tx_bps || 0
+      const rx = Number(data.data.rx_bps || 0)
+      const tx = Number(data.data.tx_bps || 0)
       trafficData.value = {
         rx_bps: rx,
         tx_bps: tx,
-        rx_packet_per_sec: data.data.rx_packet_per_sec || 0,
-        tx_packet_per_sec: data.data.tx_packet_per_sec || 0,
+        rx_packet_per_sec: Number(data.data.rx_packet_per_sec || 0),
+        tx_packet_per_sec: Number(data.data.tx_packet_per_sec || 0),
       }
 
-      // Append to sparkline history
-      rxHistory.value.push(Math.min(30, Math.max(4, Math.round((rx / 10000000) * 10))))
+      // Simpan nilai bps mentah untuk auto-scaling sparkline dinamis
+      rxHistory.value.push(rx)
       if (rxHistory.value.length > 15) rxHistory.value.shift()
 
-      txHistory.value.push(Math.min(30, Math.max(4, Math.round((tx / 2000000) * 10))))
+      txHistory.value.push(tx)
       if (txHistory.value.length > 15) txHistory.value.shift()
     }
   } catch (err) {
@@ -374,13 +379,21 @@ async function fetchTraffic() {
   }
 }
 
-const rxSparkPoints = computed(() => {
-  return rxHistory.value.map((val, idx) => `${(idx * (220 / 14)).toFixed(1)},${34 - val}`).join(' ')
-})
+function buildSparkPoints(history: number[]): string {
+  if (history.length === 0) return ''
+  const maxVal = Math.max(100000, ...history) * 1.1 // Minimal skala 100 Kbps + 10% headroom
+  const slots = Math.max(2, history.length)
+  const stepX = 220 / (slots - 1)
+  return history
+    .map((val, idx) => {
+      const y = 32 - Math.min(28, (Math.max(0, val) / maxVal) * 28)
+      return `${(idx * stepX).toFixed(1)},${y.toFixed(1)}`
+    })
+    .join(' ')
+}
 
-const txSparkPoints = computed(() => {
-  return txHistory.value.map((val, idx) => `${(idx * (220 / 14)).toFixed(1)},${34 - val}`).join(' ')
-})
+const rxSparkPoints = computed(() => buildSparkPoints(rxHistory.value))
+const txSparkPoints = computed(() => buildSparkPoints(txHistory.value))
 
 function getLedClass(iface: RouterInterface): string {
   if (iface.is_disabled) return 'off'

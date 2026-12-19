@@ -176,11 +176,11 @@ let autoRefreshInterval: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
   fetchRouters()
   
-  // Polling data every 60 seconds to keep dashboard fresh
+  // Polling data every 60 seconds only when Active Users tab is visible and Torch overlay is closed
   autoRefreshInterval = setInterval(() => {
+    if (activeTorchUser.value) return
     fetchRouters()
-    if (selectedRouter.value) {
-      // Refresh current page of PPPoE users with active search filter
+    if (selectedRouter.value && activeTab.value === 'users') {
       fetchPppoeUsers(pppoePagination.value.currentPage, currentSearch.value)
     }
   }, 60000)

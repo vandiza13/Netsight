@@ -1,5 +1,5 @@
 <template>
-  <div class="traffic-chart-card">
+  <div class="traffic-chart-card" :class="{ 'traffic-chart-card--print': printFriendly }">
     <div class="chart-header">
       <h5 class="chart-title">Real-Time Throughput (TX/RX)</h5>
       <div class="chart-legend">
@@ -12,20 +12,20 @@
         <!-- Grids -->
         <line x1="0" y1="33" x2="500" y2="33" class="grid-line" />
         <line x1="0" y1="66" x2="500" y2="66" class="grid-line" />
-        
-        <!-- Area Fills (Gradients) -->
+
+        <!-- Area Fills (Gradients with unique per-instance IDs) -->
         <defs>
-          <linearGradient id="txGrad" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient :id="`txGrad-${uid}`" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.25" />
             <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.02" />
           </linearGradient>
-          <linearGradient id="rxGrad" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient :id="`rxGrad-${uid}`" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.25" />
             <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.02" />
           </linearGradient>
         </defs>
-        <path :d="txAreaPath" class="chart-area tx-area" />
-        <path :d="rxAreaPath" class="chart-area rx-area" />
+        <path :d="txAreaPath" class="chart-area" :fill="`url(#txGrad-${uid})`" />
+        <path :d="rxAreaPath" class="chart-area" :fill="`url(#rxGrad-${uid})`" />
 
         <!-- Line Paths -->
         <path :d="txLinePath" class="chart-line tx-line" />
@@ -44,17 +44,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   samples: Array<{ tx: number; rx: number }>
-}>()
+  maxVisibleSamples?: number
+  printFriendly?: boolean
+}>(), {
+  maxVisibleSamples: 30,
+  printFriendly: false,
+})
 
-// Max samples to display on the chart width
-const maxVisibleSamples = 30
+const uid = Math.random().toString(36).slice(2, 9)
 
-// Normalize samples
+// Normalize samples: maxVisibleSamples <= 0 menampilkan seluruh sampel (untuk History Report)
 const activeSamples = computed(() => {
   const list = props.samples || []
-  return list.slice(-maxVisibleSamples)
+  if (props.maxVisibleSamples > 0) {
+    return list.slice(-props.maxVisibleSamples)
+  }
+  return list
 })
 
 // Calculate Y scale limit (at least 100 Kbps default height scale)
@@ -72,12 +79,16 @@ const getPoints = (type: 'tx' | 'rx') => {
   const list = activeSamples.value
   if (list.length === 0) return []
 
-  const stepX = 500 / (maxVisibleSamples - 1)
-  // Shift points to the right if we don't have full samples yet
-  const offsetIndex = maxVisibleSamples - list.length
-  
+  const slots = props.maxVisibleSamples > 0
+    ? Math.max(2, props.maxVisibleSamples)
+    : Math.max(2, list.length)
+
+  const stepX = 500 / (slots - 1)
+  // Shift points to the right when live window isn't full yet
+  const offsetIndex = props.maxVisibleSamples > 0 ? Math.max(0, slots - list.length) : 0
+
   return list.map((sample, index) => {
-    const val = type === 'tx' ? sample.tx : sample.rx
+    const val = Math.max(0, Number(type === 'tx' ? sample.tx : sample.rx) || 0)
     const x = (offsetIndex + index) * stepX
     // SVG y=0 is top, y=100 is bottom (viewBox height)
     const y = 100 - (val / maxY.value) * 100
@@ -87,7 +98,7 @@ const getPoints = (type: 'tx' | 'rx') => {
 
 // Helper for smooth bezier curves
 const getSmoothPath = (pts: {x: number, y: number}[]) => {
-  if (pts.length === 0) return 'M 0 150'
+  if (pts.length === 0) return 'M 0 100'
   if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`
   
   let path = `M ${pts[0].x} ${pts[0].y}`
@@ -246,5 +257,28 @@ function formatTraffic(bps: number): string {
   padding: 1px 4px;
   border-radius: 3px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.traffic-chart-card--print {
+  background: #fafafa;
+  border: 1px solid #d1d5db;
+  backdrop-filter: none;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.traffic-chart-card--print .chart-title,
+.traffic-chart-card--print .legend-item {
+  color: #374151;
+}
+
+.traffic-chart-card--print .grid-line {
+  stroke: rgba(0, 0, 0, 0.12);
+}
+
+.traffic-chart-card--print .y-label {
+  background: rgba(255, 255, 255, 0.85);
+  color: #374151;
+  box-shadow: none;
 }
 </style>

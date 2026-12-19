@@ -350,6 +350,8 @@ const createChartObject = (routerData, labels, rxData, txData, range) => {
     });
   }
 
+  const timestamps = (routerData.points || []).map(p => Number(p.timestamp || 0));
+
   return {
     router_id: routerData.router_id,
     router_name: routerData.router_name,
@@ -361,6 +363,7 @@ const createChartObject = (routerData, labels, rxData, txData, range) => {
     stats: stats,
     bandwidth_capacity_mbps: capMbps,
     warning_threshold_pct: threshPct,
+    last_timestamp: timestamps.length > 0 ? timestamps[timestamps.length - 1] : 0,
     chartData: {
       labels: labels,
       datasets: datasets
@@ -392,18 +395,22 @@ const fetchTrafficData = async () => {
             chartsData.value.push(newChart);
           }
         } else {
-          // It's already running, just append the LATEST point to keep it live
-          const lastPoint = points.length > 0 ? points[points.length - 1] : { rx: 0, tx: 0, timestamp: Date.now() / 1000 };
-          const timeStr = formatTime(lastPoint.timestamp, 'live');
+          // Append SEMUA titik baru berdasarkan timestamp numerik penuh (tidak kehilangan titik di antara gap)
+          const lastTs = Number(existingChart.last_timestamp || 0);
+          const freshPoints = points.filter(p => Number(p.timestamp || 0) > lastTs);
 
-          // Only push if it's a new timestamp
-          const lastLabel = existingChart.chartData.labels[existingChart.chartData.labels.length - 1];
-          if (lastLabel !== timeStr) {
-            const currentLabels = [...existingChart.chartData.labels, timeStr];
-            const currentRx = [...existingChart.chartData.datasets[0].data, lastPoint.rx];
-            const currentTx = [...existingChart.chartData.datasets[1].data, lastPoint.tx];
+          if (freshPoints.length > 0) {
+            const currentLabels = [...existingChart.chartData.labels];
+            const currentRx = [...existingChart.chartData.datasets[0].data];
+            const currentTx = [...existingChart.chartData.datasets[1].data];
 
-            if (currentLabels.length > MAX_POINTS) {
+            freshPoints.forEach(pt => {
+              currentLabels.push(formatTime(pt.timestamp, 'live'));
+              currentRx.push(pt.rx);
+              currentTx.push(pt.tx);
+            });
+
+            while (currentLabels.length > MAX_POINTS) {
               currentLabels.shift();
               currentRx.shift();
               currentTx.shift();

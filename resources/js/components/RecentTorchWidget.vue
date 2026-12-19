@@ -23,7 +23,7 @@
           </div>
         </div>
         <div class="item-peak" v-if="item.peak_rx_bps || item.peak_tx_bps">
-          ▲ {{ formatTraffic(item.peak_tx_bps) }} / ▼ {{ formatTraffic(item.peak_rx_bps) }}
+          <span title="Peak Download (TX)">▼ {{ formatTraffic(item.peak_tx_bps) }}</span> / <span title="Peak Upload (RX)">▲ {{ formatTraffic(item.peak_rx_bps) }}</span>
         </div>
       </div>
     </div>
@@ -68,8 +68,8 @@ onMounted(() => {
 })
 
 function formatTraffic(bps: number | null) {
-  if (!bps) return '0 B'
-  if (bps >= 1000000000) return (bps / 1000000000).toFixed(1) + ' Gbps'
+  if (!bps) return '0 bps'
+  if (bps >= 1000000000) return (bps / 1000000000).toFixed(2) + ' Gbps'
   if (bps >= 1000000) return (bps / 1000000).toFixed(1) + ' Mbps'
   if (bps >= 1000) return (bps / 1000).toFixed(1) + ' Kbps'
   return bps + ' bps'

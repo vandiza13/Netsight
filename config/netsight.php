@@ -76,6 +76,9 @@ return [
         // Connection timeout ke API MikroTik (detik)
         'connection_timeout_seconds' => (int) env('NETSIGHT_API_TIMEOUT', 5),
 
+        // Socket read timeout dari API MikroTik (detik) — mencegah hang 30s default library
+        'socket_timeout_seconds' => (int) env('NETSIGHT_API_SOCKET_TIMEOUT', 10),
+
         // Maksimal retry untuk kegagalan sementara
         'max_retries' => (int) env('NETSIGHT_API_MAX_RETRIES', 3),
 

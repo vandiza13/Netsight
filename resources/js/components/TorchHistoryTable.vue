@@ -46,8 +46,8 @@
             <td class="col-username font-semibold">{{ session.username }}</td>
             <td class="col-staff">{{ session.initiator?.name || 'System' }}</td>
             <td class="col-bandwidth font-mono">
-              <span class="tx-rate">▲ {{ formatTraffic(session.peak_tx_bps) }}</span> / 
-              <span class="rx-rate">▼ {{ formatTraffic(session.peak_rx_bps) }}</span>
+              <span class="tx-rate" title="Peak Download (TX)">▼ {{ formatTraffic(session.peak_tx_bps) }}</span> / 
+              <span class="rx-rate" title="Peak Upload (RX)">▲ {{ formatTraffic(session.peak_rx_bps) }}</span>
             </td>
             <td class="col-conclusion text-muted text-xs">
               {{ session.diagnostic_conclusion || 'No conclusion recorded.' }}
@@ -175,6 +175,7 @@ function formatDate(dateString: string): string {
 function formatTraffic(bps: number | string): string {
   const num = Number(bps)
   if (isNaN(num) || num === 0) return '0 bps'
+  if (num >= 1000000000) return (num / 1000000000).toFixed(2) + ' Gbps'
   if (num >= 1000000) return (num / 1000000).toFixed(1) + ' Mbps'
   if (num >= 1000) return (num / 1000).toFixed(0) + ' Kbps'
   return num + ' bps'
@@ -404,7 +405,7 @@ watch(() => props.routerId, () => {
   color: var(--text-secondary);
 }
 
-.total-items {
+.total-users {
   color: var(--text-muted);
   font-size: 0.75rem;
 }

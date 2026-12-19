@@ -53,9 +53,9 @@
             </div>
           </div>
 
-          <!-- Line Chart -->
+          <!-- Line Chart (tampilkan seluruh sampel sesi tanpa dipotong 30 titik) -->
           <div class="report-chart">
-            <LiveTrafficChart :samples="parsedSamples" />
+            <LiveTrafficChart :samples="parsedSamples" :max-visible-samples="0" />
           </div>
 
           <!-- App Distribution & Peaks -->
@@ -130,6 +130,11 @@
       <div class="print-section print-conclusion">
         <h4>Diagnostic Conclusion</h4>
         <p>{{ sessionData.diagnostic_conclusion || 'No conclusion recorded.' }}</p>
+      </div>
+
+      <div class="print-section" v-if="parsedSamples.length > 0">
+        <h4>Traffic Timeline Chart</h4>
+        <LiveTrafficChart :samples="parsedSamples" :max-visible-samples="0" :print-friendly="true" />
       </div>
 
       <div class="print-section">
@@ -589,7 +594,8 @@ onMounted(() => {
 }
 .status-badge.completed { background: rgba(16, 185, 129, 0.15); color: var(--accent-green); }
 .status-badge.cancelled { background: rgba(245, 158, 11, 0.15); color: var(--accent-amber); }
-.status-badge.force_terminated { background: rgba(239, 68, 68, 0.15); color: var(--accent-red); }
+.status-badge.force_terminated,
+.status-badge.timeout { background: rgba(239, 68, 68, 0.15); color: var(--accent-red); }
 
 .diagnostic-card {
   padding: 16px;

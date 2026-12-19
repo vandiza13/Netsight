@@ -41,8 +41,8 @@ Schedule::call(function () {
 
 // Torch Orphaned Session Watchdog
 Schedule::call(function () {
-    $interval = config('netsight.torch.watchdog_interval_seconds', 15);
-    $runs = max(1, floor(60 / $interval));
+    $interval = (int) config('netsight.watchdog.interval_seconds', 15);
+    $runs = max(1, (int) floor(60 / max(1, $interval)));
 
     for ($i = 0; $i < $runs; $i++) {
         dispatch(new WatchdogOrphanedSessionJob())

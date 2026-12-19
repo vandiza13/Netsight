@@ -10,7 +10,7 @@
             <div class="title">Live Inspection: <span class="muted">{{ username }}</span></div>
             <div class="device-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>{{ vendorName || 'Router Pelanggan' }}</div>
           </div>
-          <span class="live-badge"><i class="live-dot"></i>{{ statusText }}</span>
+          <span class="live-badge" :class="statusClass"><i class="live-dot"></i>{{ statusText }}</span>
         </div>
         <div class="actions">
           <button class="btn blue" @click="runTraceroute" :disabled="status !== 'ACTIVE' || isTracerouting"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Trace</button>
@@ -34,6 +34,10 @@
               <span><i style="background:var(--tx)"></i>TX (Download)</span>
               <span><i style="background:var(--rx)"></i>RX (Upload)</span>
             </span>
+          </div>
+
+          <div v-if="warningMessage" class="alert alert-warning mb-4">
+            ⚠️ {{ warningMessage }}
           </div>
 
           <div v-if="error" class="alert alert-error mb-4">
@@ -60,17 +64,17 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-if="packets.length === 0 && status === 'CONNECTING'">
+                <tr v-if="!hasReceivedTraffic && status === 'CONNECTING'">
                   <td colspan="6" class="empty-state" style="text-align: center; color: var(--text-dim); padding: 2rem;">
                     Connecting to router...
                   </td>
                 </tr>
-                <tr v-else-if="packets.length === 0">
+                <tr v-else-if="displayedPackets.length === 0">
                   <td colspan="6" class="empty-state" style="text-align: center; color: var(--text-dim); padding: 2rem;">
-                    Waiting for traffic...
+                    {{ hasReceivedTraffic ? 'No active traffic flows (Idle 0 bps).' : 'Waiting for traffic...' }}
                   </td>
                 </tr>
-                <tr v-for="(packet, idx) in displayedPackets" :key="idx" class="fade-in-row">
+                <tr v-for="(packet, idx) in displayedPackets" :key="getPacketKey(packet, idx)" class="fade-in-row">
                   <td>
                     <span v-if="!packet['src-address'] || packet['src-address'] === '-'" class="ip-empty"><span class="dot"></span>NAT · unresolved</span>
                     <span v-else class="font-mono">{{ packet['src-address'] }}</span>
@@ -129,7 +133,7 @@
             </div>
             <div class="metric-row">
               <span class="k">Avg / Jitter</span>
-              <span class="v" v-if="pingStats">{{ pingStats.avg }}ms / {{ pingStats.jitter }}ms</span>
+              <span class="v" v-if="pingStats && pingStats.avg !== null">{{ pingStats.avg }}ms / {{ pingStats.jitter }}ms</span>
               <span class="v text-muted" v-else>- / -</span>
             </div>
           </div>
@@ -137,7 +141,7 @@
           <!-- ONT Ping Test Result -->
           <div v-if="ontPingResult" class="panel" style="border-color: rgba(74, 222, 128, 0.4);">
             <div style="font-weight: 700; color: #4ade80; font-size: 11px; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px;vertical-align:middle;margin-top:-2px;margin-right:4px;"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg> ONT Ping Test ({{ ontPingResult.ip }}):</div>
-            <div class="metric-row"><span class="k">Loss</span><span class="v" :class="ontPingResult.packet_loss === '0%' ? 'green' : 'text-red-500'">{{ ontPingResult.packet_loss }}</span></div>
+            <div class="metric-row"><span class="k">Loss</span><span class="v" :class="ontPingLossPct === 0 ? 'green' : 'text-red-500'">{{ ontPingLossPct }}%</span></div>
             <div class="metric-row" v-if="ontPingResult.avg_rtt"><span class="k">Min/Avg/Max</span><span class="v" style="color: #7dd3fc;">{{ formatPingMs(ontPingResult.min_rtt) }} / {{ formatPingMs(ontPingResult.avg_rtt) }} / {{ formatPingMs(ontPingResult.max_rtt) }}</span></div>
           </div>
           <div v-if="ontPingError" class="alert alert-error text-xs" style="padding: 8px 10px;">
@@ -149,10 +153,24 @@
             <div class="panel">
               <div class="queue-line"><span>Target Limit (DL/UL)</span><b>{{ formatTraffic(queueInfo.rx_limit) }} / {{ formatTraffic(queueInfo.tx_limit) }}</b></div>
               <div class="queue-line"><span>Actual Usage (DL/UL)</span><b style="color:var(--rx)">{{ formatTraffic(totalTx) }} / {{ formatTraffic(totalRx) }}</b></div>
-              <div class="progress-track">
-                <div class="progress-fill" :style="{ width: rxUsagePercent + '%' }"></div>
+              <div class="queue-bar-group">
+                <div class="queue-bar-label">
+                  <span>Download (TX)</span>
+                  <span>{{ Math.round(rxUsagePercent) }}%</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" :style="{ width: rxUsagePercent + '%' }"></div>
+                </div>
               </div>
-              <span class="progress-pct">{{ Math.round(rxUsagePercent) }}% of allocated limit</span>
+              <div class="queue-bar-group" style="margin-top: 8px;">
+                <div class="queue-bar-label">
+                  <span>Upload (RX)</span>
+                  <span>{{ Math.round(txUsagePercent) }}%</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill progress-fill--ul" :style="{ width: txUsagePercent + '%' }"></div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -221,13 +239,13 @@
               <tr v-for="(hop, index) in tracerouteHops" :key="hop.hop || index">
                 <td style="padding: 0.5rem 1rem; font-family: monospace;">{{ hop.hop || (index + 1) }}</td>
                 <td style="padding: 0.5rem 1rem; font-family: monospace;">{{ hop.address || '-' }}</td>
-                <td style="padding: 0.5rem 1rem; font-family: monospace;" :style="hop.loss > 0 ? 'color: #f87171;' : ''">{{ hop.loss || 0 }}%</td>
+                <td style="padding: 0.5rem 1rem; font-family: monospace;" :style="parseLossPct(hop.loss) > 0 ? 'color: #f87171;' : ''">{{ parseLossPct(hop.loss) }}%</td>
                 <td style="padding: 0.5rem 1rem;">{{ hop.sent || 0 }}</td>
                 <td style="padding: 0.5rem 1rem; font-family: monospace;">{{ hop.last || '-' }}</td>
                 <td style="padding: 0.5rem 1rem; font-family: monospace;">{{ hop.avg || '-' }}</td>
                 <td style="padding: 0.5rem 1rem;">
                   <span v-if="hop.status === 'timeout'" style="color: #ef4444;">Timeout</span>
-                  <span v-else-if="(parseInt(hop.avg) || 0) > 50" style="color: #eab308;">Slow</span>
+                  <span v-else-if="parseMikrotikTime(String(hop.avg || '')) > 50" style="color: #eab308;">Slow</span>
                   <span v-else style="color: #22c55e;">OK</span>
                 </td>
               </tr>
@@ -252,6 +270,10 @@
           <div style="margin-top: 8px;">Membaca log kejadian pengguna dari router...</div>
         </div>
         
+        <div v-else-if="userLogsError" style="text-align: center; padding: 2rem; color: #f87171;">
+          {{ userLogsError }}
+        </div>
+
         <div v-else-if="userLogsList.length === 0" style="text-align: center; padding: 2rem; color: #9ca3af;">
           Tidak ada catatan log kejadian khusus untuk pengguna ini.
         </div>
@@ -276,9 +298,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import api from '../utils/api'
-import { useAuthStore } from '../stores/authStore'
 import LiveTrafficChart from './LiveTrafficChart.vue'
-import MikrotikLogViewer from './MikrotikLogViewer.vue'
 
 const props = defineProps<{
   routerId: number
@@ -289,24 +309,26 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const auth = useAuthStore()
-
 const status = ref<'CONNECTING' | 'ACTIVE' | 'STOPPING' | 'ERROR' | 'CLOSED'>('CONNECTING')
 const error = ref<string | null>(null)
+const warningMessage = ref<string | null>(null)
 const sessionTag = ref<string | null>(null)
-const packets = ref<any[]>([])
+const latestBatchPackets = ref<any[]>([])
+const recentBatches = ref<any[][]>([])
+const hasReceivedTraffic = ref(false)
+const latestInterfaceTx = ref<number | null>(null)
+const latestInterfaceRx = ref<number | null>(null)
 const liveSamples = ref<{ tx: number; rx: number }[]>([])
-const pingStats = ref<any>(null)
-const systemLogs = ref<any[]>([])
+const pingStats = ref<{ latestTime: string; loss: number; avg: number | null; jitter: number | null } | null>(null)
 const winboxMode = ref(false)
 const queueInfo = ref<{ name: string, tx_limit: number, rx_limit: number, burst_limit: string | null, dynamic: boolean } | null>(null)
 const isTracerouting = ref(false)
 const showTraceroute = ref(false)
 const tracerouteHops = ref<any[]>([])
 
-const maxPackets = 300
 let eventSource: EventSource | null = null
 let heartbeatInterval: ReturnType<typeof setInterval> | null = null
+let isUnmounted = false
 
 // Computed
 const statusText = computed(() => {
@@ -326,81 +348,80 @@ const statusClass = computed(() => {
 
 const rxUsagePercent = computed(() => {
   if (!queueInfo.value || queueInfo.value.rx_limit === 0) return 0
-  // totalTx is download (traffic TO customer), rx_limit is Mikrotik's RX which limits customer's download
-  // Wait, in Mikrotik simple queue for PPPoE: tx-limit is upload from customer, rx-limit is download to customer
+  // totalTx = download menuju pelanggan (TX router pada interface PPPoE); rx_limit = limit download pada simple queue
   const p = (totalTx.value / queueInfo.value.rx_limit) * 100
-  return p > 100 ? 100 : p
+  return Math.min(100, Math.max(0, p))
 })
 
 const txUsagePercent = computed(() => {
   if (!queueInfo.value || queueInfo.value.tx_limit === 0) return 0
+  // totalRx = upload dari pelanggan (RX router pada interface PPPoE); tx_limit = limit upload pada simple queue
   const p = (totalRx.value / queueInfo.value.tx_limit) * 100
-  return p > 100 ? 100 : p
+  return Math.min(100, Math.max(0, p))
 })
 
 const isQueueFull = computed(() => {
   return rxUsagePercent.value >= 95 || txUsagePercent.value >= 95
 })
 
-// Helper to group flat packets list into sorted batches (latest first)
-const getUniqueBatches = () => {
-  const batchMap = new Map<number, any[]>()
-  packets.value.forEach(p => {
-    if (!p.batchId) return
-    if (!batchMap.has(p.batchId)) {
-      batchMap.set(p.batchId, [])
-    }
-    batchMap.get(p.batchId)!.push(p)
-  })
-  return Array.from(batchMap.entries()).sort((a, b) => b[0] - a[0])
-}
-
-const latestBatch = computed(() => {
-  const unique = getUniqueBatches()
-  return unique.length > 0 ? unique[0][1] : []
+const ontPingLossPct = computed(() => {
+  if (!ontPingResult.value) return 0
+  if (typeof ontPingResult.value.packet_loss_pct === 'number') {
+    return ontPingResult.value.packet_loss_pct
+  }
+  return parseLossPct(ontPingResult.value.packet_loss)
 })
 
 const displayedPackets = computed(() => {
   // Sort latest batch by bandwidth (tx+rx) descending so heavy hitters are at the top
-  return [...latestBatch.value].sort((a, b) => {
+  return [...latestBatchPackets.value].sort((a, b) => {
     const bandA = Number(a.tx || 0) + Number(a.rx || 0)
     const bandB = Number(b.tx || 0) + Number(b.rx || 0)
     return bandB - bandA
   })
 })
 
+function getPacketKey(packet: any, idx: number): string {
+  const sig = `${packet['src-address'] || ''}|${packet['src-port'] || ''}|${packet['dst-address'] || ''}|${packet['dst-port'] || packet.port || ''}|${packet.protocol || ''}`
+  return sig !== '||||' ? sig : `row-${idx}`
+}
+
 const totalTx = computed(() => {
-  return latestBatch.value.reduce((sum, p) => sum + Number(p.tx || 0), 0)
+  if (latestInterfaceTx.value !== null) {
+    return latestInterfaceTx.value
+  }
+  return latestBatchPackets.value.reduce((sum, p) => sum + Number(p.tx || 0), 0)
 })
 
 const totalRx = computed(() => {
-  return latestBatch.value.reduce((sum, p) => sum + Number(p.rx || 0), 0)
+  if (latestInterfaceRx.value !== null) {
+    return latestInterfaceRx.value
+  }
+  return latestBatchPackets.value.reduce((sum, p) => sum + Number(p.rx || 0), 0)
 })
 
-// Phase 4: Category Distribution Chart Stats
+// Phase 4: Category Distribution Chart Stats (averaged across up to 3 latest batches)
 const categoryStats = computed(() => {
-  const unique = getUniqueBatches()
-  if (unique.length === 0) return []
-  
-  // Take last 3 batches to average out rates
-  const activeBatches = unique.slice(0, 3)
+  if (recentBatches.value.length === 0) return []
+
+  const activeBatches = recentBatches.value
   const numBatches = activeBatches.length
-  
+
   const apps: Record<string, { tx: number, category: string, icon: string, connections: Set<string> }> = {}
   let totalBandwidth = 0
-  
-  activeBatches.forEach(([batchId, batchPackets]) => {
+
+  activeBatches.forEach((batchPackets) => {
     batchPackets.forEach(p => {
       const name = p._enriched?.app_name || p._enriched?.port_service || 'Unknown'
       const category = p._enriched?.app_category || p._enriched?.port_category || 'Other'
       const icon = p._enriched?.app_icon || '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>'
-      
+
       const tx = Number(p.tx || 0)
       const rx = Number(p.rx || 0)
       const bandwidth = tx + rx
-      
-      const connId = `${p['src-address'] || ''}-${p['dst-address'] || ''}-${p['protocol'] || ''}`
-      
+
+      const connId = `${p['src-address'] || ''}:${p['src-port'] || ''}-${p['dst-address'] || ''}:${p['dst-port'] || p.port || ''}-${p['protocol'] || ''}`
+
       if (!apps[name]) {
         apps[name] = { tx: 0, category, icon, connections: new Set() }
       }
@@ -411,27 +432,27 @@ const categoryStats = computed(() => {
       totalBandwidth += bandwidth
     })
   })
-  
+
   if (totalBandwidth === 0) return []
-  
+
   const stats = Object.keys(apps).map(name => ({
     name: name,
     category: apps[name].category,
     icon: apps[name].icon,
-    tx: apps[name].tx / numBatches, // average rate over active batches
+    tx: apps[name].tx / numBatches,
     connections: apps[name].connections.size,
     percentage: Math.min(100, Math.round((apps[name].tx / totalBandwidth) * 100))
   }))
-  
+
   return stats.sort((a, b) => b.percentage - a.percentage)
 })
 
 const activeConnectionsCount = computed(() => {
   const conns = new Set()
-  latestBatch.value.forEach(p => {
+  latestBatchPackets.value.forEach(p => {
     const bandwidth = Number(p.tx || 0) + Number(p.rx || 0)
     if (bandwidth > 0) {
-      conns.add(`${p['src-address'] || ''}-${p['dst-address'] || ''}-${p['protocol'] || ''}`)
+      conns.add(`${p['src-address'] || ''}:${p['src-port'] || ''}-${p['dst-address'] || ''}:${p['dst-port'] || p.port || ''}-${p['protocol'] || ''}`)
     }
   })
   return conns.size
@@ -439,10 +460,11 @@ const activeConnectionsCount = computed(() => {
 
 const uniqueDestinationsCount = computed(() => {
   const dests = new Set()
-  latestBatch.value.forEach(p => {
+  latestBatchPackets.value.forEach(p => {
     const bandwidth = Number(p.tx || 0) + Number(p.rx || 0)
-    if (bandwidth > 0 && p['dst-address']) {
-      dests.add(p['dst-address'].split(':')[0])
+    const targetIp = p.remote_ip || (p['dst-address'] ? String(p['dst-address']).split(':')[0] : '')
+    if (bandwidth > 0 && targetIp) {
+      dests.add(targetIp)
     }
   })
   return dests.size
@@ -459,13 +481,38 @@ function getAppClass(category: string): string {
     case 'VoIP': return 'cat-voip'
     case 'CDN': return 'cat-cdn'
     case 'Cloud': return 'cat-cloud'
+    case 'Diagnostics': return 'cat-dns'
     default: return 'cat-other'
   }
 }
 
 // Phase 4: Diagnostic Engine
 const diagnosticResult = computed(() => {
-  if (status.value !== 'ACTIVE' && packets.value.length === 0) {
+  if (status.value === 'ERROR') {
+    return {
+      icon: '<svg viewBox="0 0 24 24" fill="#ef4444" stroke="none" style="width:12px;height:12px;"><circle cx="12" cy="12" r="10"/></svg>',
+      message: error.value || 'Koneksi inspeksi ke router terputus.',
+      class: 'diag-danger',
+      pulseColor: 'var(--red)',
+      bgGradient: 'linear-gradient(135deg, rgba(239,68,68,.14), rgba(239,68,68,.05))',
+      borderColor: 'rgba(239,68,68,.35)',
+      textColor: '#fecaca'
+    }
+  }
+
+  if (status.value === 'CLOSED' || status.value === 'STOPPING') {
+    return {
+      icon: '<svg viewBox="0 0 24 24" fill="#94a3b8" stroke="none" style="width:12px;height:12px;"><circle cx="12" cy="12" r="10"/></svg>',
+      message: 'Sesi inspeksi telah dihentikan.',
+      class: 'diag-neutral',
+      pulseColor: '#94a3b8',
+      bgGradient: 'linear-gradient(135deg, rgba(148,163,184,.14), rgba(148,163,184,.05))',
+      borderColor: 'rgba(148,163,184,.35)',
+      textColor: '#cbd5e1'
+    }
+  }
+
+  if (status.value !== 'ACTIVE' && !hasReceivedTraffic.value) {
     return {
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
       message: 'Menganalisis pola trafik & kualitas koneksi pelanggan...',
@@ -477,18 +524,18 @@ const diagnosticResult = computed(() => {
     }
   }
 
-  let isHighPing = false
   let pingMs = 0
+  let hasPingSample = false
   let isRto = false
   let hasLoss = false
   let lossPct = 0
-  
+
   if (pingStats.value) {
     if (pingStats.value.latestTime === 'timeout') {
       isRto = true
-    } else {
+    } else if (pingStats.value.latestTime) {
       pingMs = parseMikrotikTime(pingStats.value.latestTime)
-      if (pingMs > 100) isHighPing = true
+      hasPingSample = true
     }
 
     lossPct = Number(pingStats.value.loss || 0)
@@ -496,16 +543,17 @@ const diagnosticResult = computed(() => {
     else if (lossPct > 0) hasLoss = true
   }
 
-  // Dominant application detection
   const topApp = categoryStats.value.length > 0 ? categoryStats.value[0] : null
-  const dominantAppText = topApp && topApp.percentage >= 30 
-    ? ` Trafik didominasi oleh ${topApp.name} (${Math.round(topApp.percentage)}%).` 
+  const dominantAppText = topApp && topApp.percentage >= 30
+    ? ` Trafik didominasi oleh ${topApp.name} (${Math.round(topApp.percentage)}%).`
     : ''
 
-  // Dynamic limit percent calculation
-  const limitPercent = Math.round(rxUsagePercent.value || 0)
+  const dlPercent = Math.round(rxUsagePercent.value || 0)
+  const ulPercent = Math.round(txUsagePercent.value || 0)
+  const maxPercent = Math.max(dlPercent, ulPercent)
+  const dominantDir = ulPercent > dlPercent ? 'Upload' : 'Download'
 
-  // 1. CRITICAL / DANGER (Red 🔴)
+  // 1. CRITICAL / DANGER (Red)
   if (isRto) {
     return {
       icon: '<svg viewBox="0 0 24 24" fill="#ef4444" stroke="none" style="width:12px;height:12px;"><circle cx="12" cy="12" r="10"/></svg>',
@@ -518,10 +566,10 @@ const diagnosticResult = computed(() => {
     }
   }
 
-  if (limitPercent >= 90 || isQueueFull.value) {
+  if (maxPercent >= 90 || isQueueFull.value) {
     return {
       icon: '<svg viewBox="0 0 24 24" fill="#ef4444" stroke="none" style="width:12px;height:12px;"><circle cx="12" cy="12" r="10"/></svg>',
-      message: `Bandwidth Jenuh (100% Full Limit). Pelanggan mengalami pemadatan kecepatan.` + dominantAppText,
+      message: `Bandwidth ${dominantDir} Jenuh (${maxPercent}% dari limit paket). Pelanggan mengalami pemadatan kecepatan.` + dominantAppText,
       class: 'diag-danger',
       pulseColor: 'var(--red)',
       bgGradient: 'linear-gradient(135deg, rgba(239,68,68,.14), rgba(239,68,68,.05))',
@@ -530,10 +578,10 @@ const diagnosticResult = computed(() => {
     }
   }
 
-  if (lossPct > 5 || pingMs > 120) {
+  if (lossPct > 5 || pingMs > 100) {
     return {
       icon: '<svg viewBox="0 0 24 24" fill="#ef4444" stroke="none" style="width:12px;height:12px;"><circle cx="12" cy="12" r="10"/></svg>',
-      message: `Kualitas sinyal/latensi terdegradasi parah (${pingMs > 0 ? 'Ping ' + pingMs + 'ms' : ''}${hasLoss ? ', Loss ' + lossPct + '%' : ''}).` + dominantAppText,
+      message: `Kualitas sinyal/latensi terdegradasi parah (${hasPingSample ? 'Ping ' + formatPingMs(pingStats.value?.latestTime || '') : ''}${hasLoss ? (hasPingSample ? ', ' : '') + 'Loss ' + lossPct + '%' : ''}).` + dominantAppText,
       class: 'diag-danger',
       pulseColor: 'var(--red)',
       bgGradient: 'linear-gradient(135deg, rgba(239,68,68,.14), rgba(239,68,68,.05))',
@@ -542,11 +590,11 @@ const diagnosticResult = computed(() => {
     }
   }
 
-  // 2. WARNING / PERHATIAN (Yellow/Amber 🟡)
-  if (limitPercent >= 75) {
+  // 2. WARNING (Amber)
+  if (maxPercent >= 75) {
     return {
       icon: '<svg viewBox="0 0 24 24" fill="#f59e0b" stroke="none" style="width:12px;height:12px;"><circle cx="12" cy="12" r="10"/></svg>',
-      message: `Bandwidth mendekati batas paket (${limitPercent}% Full).` + dominantAppText,
+      message: `Bandwidth ${dominantDir} mendekati batas paket (${maxPercent}% Full).` + dominantAppText,
       class: 'diag-warning',
       pulseColor: 'var(--amber)',
       bgGradient: 'linear-gradient(135deg, rgba(245,158,11,.14), rgba(245,158,11,.05))',
@@ -558,7 +606,7 @@ const diagnosticResult = computed(() => {
   if (hasLoss || pingMs > 50) {
     return {
       icon: '<svg viewBox="0 0 24 24" fill="#f59e0b" stroke="none" style="width:12px;height:12px;"><circle cx="12" cy="12" r="10"/></svg>',
-      message: `Terdeteksi latensi tinggi/loss (${pingMs > 0 ? 'Ping ' + pingMs + 'ms' : ''}${hasLoss ? ' Loss ' + lossPct + '%' : ''}).` + dominantAppText,
+      message: `Terdeteksi latensi tinggi/loss (${hasPingSample ? 'Ping ' + formatPingMs(pingStats.value?.latestTime || '') : ''}${hasLoss ? ' Loss ' + lossPct + '%' : ''}).` + dominantAppText,
       class: 'diag-warning',
       pulseColor: 'var(--amber)',
       bgGradient: 'linear-gradient(135deg, rgba(245,158,11,.14), rgba(245,158,11,.05))',
@@ -567,10 +615,17 @@ const diagnosticResult = computed(() => {
     }
   }
 
-  // 3. GOOD / NORMAL (Green 🟢)
+  // 3. GOOD / NORMAL (Green)
+  const usageNote = queueInfo.value
+    ? ` Pemakaian DL ${dlPercent}% / UL ${ulPercent}% dari limit paket.`
+    : ''
+  const pingNote = hasPingSample && pingStats.value?.latestTime
+    ? ` Latensi ${formatPingMs(pingStats.value.latestTime)}.`
+    : ''
+
   return {
     icon: '<svg viewBox="0 0 24 24" fill="#10b981" stroke="none" style="width:12px;height:12px;"><circle cx="12" cy="12" r="10"/></svg>',
-    message: `Koneksi sangat lancar & stabil. Pemakaian ${limitPercent}% dari limit paket.` + (pingMs > 0 ? ` Latensi ${pingMs}ms.` : ''),
+    message: `Koneksi lancar & stabil.${usageNote}${pingNote}`,
     class: 'diag-good',
     pulseColor: 'var(--green)',
     bgGradient: 'linear-gradient(135deg, rgba(34,197,94,.14), rgba(34,197,94,.05))',
@@ -636,39 +691,53 @@ function pingColor(timeStr: string) {
   return '#10b981'
 }
 
+function parseLossPct(val: any): number {
+  if (val === null || val === undefined || val === '') return 0
+  const num = parseFloat(String(val).replace(/[^0-9.]/g, ''))
+  return isNaN(num) ? 0 : Math.min(100, Math.max(0, Math.round(num)))
+}
+
 function parseMikrotikTime(timeStr: string): number {
-  if (!timeStr) return 0;
-  
-  let totalMs = 0;
-  const sMatch = timeStr.match(/(\d+)s/);
-  if (sMatch) totalMs += parseInt(sMatch[1]) * 1000;
-  
-  const msMatch = timeStr.match(/(\d+)ms/);
-  if (msMatch) totalMs += parseInt(msMatch[1]);
-  
-  const usMatch = timeStr.match(/(\d+)us/);
-  if (usMatch) totalMs += parseInt(usMatch[1]) / 1000;
-  
-  return Math.round(totalMs);
+  if (!timeStr) return 0
+  const str = String(timeStr).trim()
+  if (!str || str === 'timeout') return 0
+
+  // Format HH:MM:SS(.frac)
+  const clockMatch = str.match(/^(\d+):(\d+):(\d+(?:\.\d+)?)$/)
+  if (clockMatch) {
+    return (parseInt(clockMatch[1], 10) * 3600 + parseInt(clockMatch[2], 10) * 60 + parseFloat(clockMatch[3])) * 1000
+  }
+
+  const matches = Array.from(str.matchAll(/(\d+(?:\.\d+)?)(ms|us|h|m|s)(?![a-zA-Z])/gi))
+  if (matches.length > 0) {
+    let totalMs = 0
+    for (const m of matches) {
+      const val = parseFloat(m[1])
+      const unit = m[2].toLowerCase()
+      if (unit === 'h') totalMs += val * 3600000
+      else if (unit === 'm') totalMs += val * 60000
+      else if (unit === 's') totalMs += val * 1000
+      else if (unit === 'ms') totalMs += val
+      else if (unit === 'us') totalMs += val / 1000
+    }
+    return totalMs
+  }
+
+  if (!isNaN(Number(str))) {
+    return Number(str)
+  }
+
+  return 0
 }
 
 function formatPingMs(timeStr: string): string {
-  if (!timeStr) return '';
-  if (timeStr === 'timeout') return 'timeout';
-  
-  let totalMs = 0;
-  const sMatch = timeStr.match(/(\d+)s/);
-  if (sMatch) totalMs += parseInt(sMatch[1]) * 1000;
-  
-  const msMatch = timeStr.match(/(\d+)ms/);
-  if (msMatch) totalMs += parseInt(msMatch[1]);
-  
-  const usMatch = timeStr.match(/(\d+)us/);
-  if (usMatch) totalMs += parseInt(usMatch[1]) / 1000;
-  
-  if (totalMs === 0) return '0ms';
-  if (totalMs < 1) return '<1ms';
-  return `${Math.round(totalMs)}ms`;
+  if (!timeStr) return ''
+  if (timeStr === 'timeout') return 'timeout'
+
+  const totalMs = parseMikrotikTime(timeStr)
+  if (totalMs <= 0) return '0ms'
+  if (totalMs < 1) return '<1ms'
+  return `${Math.round(totalMs)}ms`
 }
 
 // Keyboard Shortcuts
@@ -676,6 +745,8 @@ const handleKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Escape') {
     if (showTraceroute.value) {
       showTraceroute.value = false
+    } else if (showUserLogsModal.value) {
+      showUserLogsModal.value = false
     } else if (status.value !== 'STOPPING' && status.value !== 'CLOSED') {
       stopTorch()
     }
@@ -684,14 +755,23 @@ const handleKeydown = (e: KeyboardEvent) => {
 
 // Lifecycle
 onMounted(async () => {
+  isUnmounted = false
   window.addEventListener('keydown', handleKeydown)
-  
+
   try {
     const { data } = await api.post('/torch/inspect', {
       router_id: props.routerId,
       username: props.username
     })
-    
+
+    // Guard: jika user sudah menutup overlay saat request inspect masih pending, langsung batalkan sesi di server
+    if (isUnmounted) {
+      if (data?.session_tag) {
+        api.post(`/torch/${data.session_tag}/cancel`).catch(() => {})
+      }
+      return
+    }
+
     sessionTag.value = data.session_tag
     if (data.queue) {
       queueInfo.value = data.queue
@@ -702,21 +782,21 @@ onMounted(async () => {
     if (data.caller_id) {
       callerId.value = data.caller_id
     }
-    
     if (data.warnings) {
-      console.warn(data.warnings)
+      warningMessage.value = data.warnings
     }
 
     startStream(data.session_tag)
     startHeartbeat(data.session_tag)
-    
   } catch (err: any) {
+    if (isUnmounted) return
     status.value = 'ERROR'
     error.value = err.response?.data?.message || 'Failed to start Torch session'
   }
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
   window.removeEventListener('keydown', handleKeydown)
   cleanup()
 })
@@ -725,119 +805,142 @@ onBeforeUnmount(() => {
 function startStream(tag: string) {
   const token = localStorage.getItem('netsight_token')
   let url = `/api/torch/${tag}/stream?token=${token}`
-  
+
   const schema = localStorage.getItem('netsight_demo_schema')
   if (schema) {
     url += `&schema=${schema}`
   }
-  
+
   eventSource = new EventSource(url)
-  
+
   eventSource.onopen = () => {
     status.value = 'ACTIVE'
+    error.value = null
   }
-  
+
   eventSource.onmessage = (event) => {
-    if (event.data) {
-      try {
-        const payload = JSON.parse(event.data)
-        
-        if (payload.type === 'traffic' && Array.isArray(payload.data)) {
-          const batchId = Date.now()
-          let batchTx = 0
-          let batchRx = 0
-          
-          payload.data.forEach((p: any) => {
-            p.batchId = batchId
-            packets.value.push(p)
-            batchTx += Number(p.tx || 0)
-            batchRx += Number(p.rx || 0)
-          })
-          
-          liveSamples.value.push({ tx: batchTx, rx: batchRx })
-          if (liveSamples.value.length > 50) {
-            liveSamples.value.shift()
-          }
+    if (!event.data) return
+    try {
+      const payload = JSON.parse(event.data)
 
-          if (packets.value.length > maxPackets) {
-            packets.value.splice(0, packets.value.length - maxPackets)
-          }
-        } else if (payload.type === 'ping' && Array.isArray(payload.data)) {
-          const pingResults = payload.data
-          if (pingResults.length > 0) {
-            let timeoutCount = 0
-            let times: number[] = []
-            pingResults.forEach((p: any) => {
-              if (p.status === 'timeout' || !p.time) {
-                timeoutCount++
-              } else {
-                const ms = parseMikrotikTime(p.time)
-                times.push(ms)
-              }
-            })
-            const loss = Math.round((timeoutCount / pingResults.length) * 100)
-            let avg = 0
-            let jitter = 0
-            if (times.length > 0) {
-              avg = Math.round(times.reduce((a, b) => a + b, 0) / times.length)
-              if (times.length > 1) {
-                const dev = times.reduce((a, b) => a + Math.abs(b - avg), 0)
-                jitter = Math.round(dev / times.length)
-              }
-            }
-            const latest = pingResults[pingResults.length - 1]
-            pingStats.value = {
-              latestTime: latest.status === 'timeout' ? 'timeout' : (latest.time || '0ms'),
-              loss,
-              avg,
-              jitter
-            }
-          }
-        } else if (payload.type === 'logs' && Array.isArray(payload.data)) {
-          systemLogs.value = payload.data
-        } else if (Array.isArray(payload)) {
-          // Fallback for old format
-          const batchId = Date.now()
-          let batchTx = 0
-          let batchRx = 0
-          
-          payload.forEach(p => {
-            p.batchId = batchId
-            packets.value.push(p)
-            batchTx += Number(p.tx || 0)
-            batchRx += Number(p.rx || 0)
-          })
-          
-          liveSamples.value.push({ tx: batchTx, rx: batchRx })
-          if (liveSamples.value.length > 50) {
-            liveSamples.value.shift()
-          }
+      if (payload.type === 'traffic' && Array.isArray(payload.data)) {
+        hasReceivedTraffic.value = true
+        latestBatchPackets.value = payload.data
 
-          if (packets.value.length > maxPackets) {
-            packets.value.splice(0, packets.value.length - maxPackets)
+        recentBatches.value.unshift(payload.data)
+        if (recentBatches.value.length > 3) {
+          recentBatches.value.pop()
+        }
+
+        // Prioritaskan angka eksak dari /interface/monitor-traffic sebagai single source of truth
+        let sampleTx: number
+        let sampleRx: number
+        if (typeof payload.interface_tx === 'number' && typeof payload.interface_rx === 'number') {
+          sampleTx = Math.max(0, payload.interface_tx)
+          sampleRx = Math.max(0, payload.interface_rx)
+        } else {
+          sampleTx = payload.data.reduce((s: number, p: any) => s + Number(p.tx || 0), 0)
+          sampleRx = payload.data.reduce((s: number, p: any) => s + Number(p.rx || 0), 0)
+        }
+
+        latestInterfaceTx.value = sampleTx
+        latestInterfaceRx.value = sampleRx
+
+        liveSamples.value.push({ tx: sampleTx, rx: sampleRx })
+        if (liveSamples.value.length > 60) {
+          liveSamples.value.shift()
+        }
+      } else if (payload.type === 'ping' && Array.isArray(payload.data)) {
+        const pingResults = payload.data
+        if (pingResults.length > 0) {
+          let timeoutCount = 0
+          const times: number[] = []
+          pingResults.forEach((p: any) => {
+            if (p.status === 'timeout' || !p.time) {
+              timeoutCount++
+            } else {
+              const ms = parseMikrotikTime(p.time)
+              times.push(ms)
+            }
+          })
+          const loss = Math.round((timeoutCount / pingResults.length) * 100)
+          let avg: number | null = null
+          let jitter: number | null = null
+          if (times.length > 0) {
+            avg = Math.round(times.reduce((a, b) => a + b, 0) / times.length)
+            if (times.length > 1) {
+              let diffSum = 0
+              for (let i = 1; i < times.length; i++) {
+                diffSum += Math.abs(times[i] - times[i - 1])
+              }
+              jitter = Math.round(diffSum / (times.length - 1))
+            } else {
+              jitter = 0
+            }
+          }
+          const latest = pingResults[pingResults.length - 1]
+          pingStats.value = {
+            latestTime: latest.status === 'timeout' || !latest.time ? 'timeout' : latest.time,
+            loss,
+            avg,
+            jitter
           }
         }
-      } catch (e) {
-        console.error('Parse error', e)
+      } else if (Array.isArray(payload)) {
+        // Fallback for legacy array payload
+        hasReceivedTraffic.value = true
+        latestBatchPackets.value = payload
+        recentBatches.value.unshift(payload)
+        if (recentBatches.value.length > 3) recentBatches.value.pop()
+
+        const sampleTx = payload.reduce((s: number, p: any) => s + Number(p.tx || 0), 0)
+        const sampleRx = payload.reduce((s: number, p: any) => s + Number(p.rx || 0), 0)
+        latestInterfaceTx.value = sampleTx
+        latestInterfaceRx.value = sampleRx
+
+        liveSamples.value.push({ tx: sampleTx, rx: sampleRx })
+        if (liveSamples.value.length > 60) {
+          liveSamples.value.shift()
+        }
       }
+    } catch (e) {
+      console.error('Parse error', e)
     }
   }
-  
+
   eventSource.addEventListener('timeout', (e: any) => {
-    error.value = e.data
-    stopTorch(false)
+    error.value = e.data || 'Sesi telah mencapai batas waktu maksimum.'
+    status.value = 'CLOSED'
+    cleanup()
   })
-  
+
   eventSource.addEventListener('closed', (e: any) => {
-    error.value = e.data
-    stopTorch(false)
+    error.value = e.data || 'Sesi ditutup secara eksternal.'
+    status.value = 'CLOSED'
+    cleanup()
   })
-  
-  eventSource.onerror = () => {
-    if (status.value !== 'STOPPING' && status.value !== 'CLOSED') {
+
+  // Tangkap custom server-sent event: error beserta payload JSON-nya
+  eventSource.addEventListener('error', (e: any) => {
+    if (e && typeof e.data === 'string' && e.data.trim() !== '') {
+      try {
+        const parsed = JSON.parse(e.data)
+        error.value = parsed.message || e.data
+      } catch {
+        error.value = e.data
+      }
       status.value = 'ERROR'
-      error.value = 'Connection to router lost.'
-      eventSource?.close()
+      cleanup()
+    }
+  })
+
+  eventSource.onerror = () => {
+    if (status.value !== 'STOPPING' && status.value !== 'CLOSED' && status.value !== 'ERROR') {
+      status.value = 'ERROR'
+      if (!error.value) {
+        error.value = 'Connection to router lost.'
+      }
+      cleanup()
     }
   }
 }
@@ -846,8 +949,16 @@ function startHeartbeat(tag: string) {
   heartbeatInterval = setInterval(async () => {
     try {
       await api.post(`/torch/${tag}/heartbeat`)
-    } catch (e) {
+    } catch (e: any) {
       console.error('Heartbeat failed', e)
+      const code = e?.response?.status
+      if (code === 400 || code === 404 || code === 410) {
+        cleanup()
+        if (status.value === 'ACTIVE') {
+          status.value = 'CLOSED'
+          error.value = 'Sesi inspeksi telah berakhir di server.'
+        }
+      }
     }
   }, 5000)
 }
@@ -923,6 +1034,7 @@ const ontPingError = ref<string | null>(null)
 
 const showUserLogsModal = ref(false)
 const userLogsList = ref<any[]>([])
+const userLogsError = ref<string | null>(null)
 const isLoadingUserLogs = ref(false)
 
 async function handleFetchUserLogs() {
@@ -930,14 +1042,16 @@ async function handleFetchUserLogs() {
   isLoadingUserLogs.value = true
   showUserLogsModal.value = true
   userLogsList.value = []
-  
+  userLogsError.value = null
+
   try {
     const { data } = await api.get(`/torch/${sessionTag.value}/user-logs`)
-    if (data && data.data) {
+    if (data && Array.isArray(data.data)) {
       userLogsList.value = data.data
     }
   } catch (e: any) {
     console.error('Failed to fetch user logs', e)
+    userLogsError.value = e.response?.data?.message || 'Gagal membaca log pengguna dari router.'
   } finally {
     isLoadingUserLogs.value = false
   }
@@ -952,7 +1066,8 @@ async function handleKickSession() {
   isKicking.value = true
   try {
     const { data } = await api.post(`/torch/${sessionTag.value}/kick`)
-    alert(data.message || 'Sesi berhasil diputus/re-dial.')
+    alert((data.message || 'Sesi berhasil diputus/re-dial.') + '\n\nCatatan: Sesi Live Inspect akan dihentikan karena interface PPPoE lama terputus. Mulai Inspect ulang setelah modem terkoneksi kembali.')
+    await stopTorch(true)
   } catch (e: any) {
     alert(e.response?.data?.message || 'Gagal memutus sesi PPPoE.')
   } finally {
@@ -1068,6 +1183,37 @@ async function handlePingOnt() {
   background: var(--success);
   box-shadow: 0 0 0 0 rgba(34,197,94,.6);
   animation: pulse 1.8s infinite;
+}
+
+.live-badge.status--connecting {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #38bdf8;
+}
+.live-badge.status--connecting .live-dot {
+  background: #38bdf8;
+}
+
+.live-badge.status--error {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: var(--danger);
+}
+.live-badge.status--error .live-dot {
+  background: var(--danger);
+  animation: none;
+}
+
+.live-badge.status--stopping,
+.live-badge.status--closed {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #94a3b8;
+}
+.live-badge.status--stopping .live-dot,
+.live-badge.status--closed .live-dot {
+  background: #94a3b8;
+  animation: none;
 }
 
 @keyframes pulse {
@@ -1442,6 +1588,25 @@ tbody tr:last-child td { border-bottom: none; }
   border-radius: 5px;
   background: linear-gradient(90deg, var(--info), var(--warning));
   position: relative;
+  transition: width 0.3s ease;
+}
+
+.progress-fill--ul {
+  background: linear-gradient(90deg, #06b6d4, #3b82f6);
+}
+
+.queue-bar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.queue-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
 }
 
 .progress-pct {
@@ -1484,6 +1649,11 @@ tbody tr:last-child td { border-bottom: none; }
   background: var(--danger-dim);
   border: 1px solid rgba(239, 68, 68, 0.2);
   color: var(--danger);
+}
+.alert-warning {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
 }
 
 .torch-table {

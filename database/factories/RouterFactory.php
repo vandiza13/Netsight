@@ -2,8 +2,9 @@
 
 namespace Database\Factories;
 
-use App\Models\Router;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Facades\Crypt;
+use Vandiza\NetsightCore\Models\Router;
 
 class RouterFactory extends Factory
 {
@@ -14,8 +15,9 @@ class RouterFactory extends Factory
         return [
             'name' => $this->faker->company . ' Router',
             'host' => $this->faker->ipv4,
+            'api_user' => 'admin',
             'api_port' => 8729,
-            'credential_encrypted' => 'admin:password123', // Will be encrypted by model mutator
+            'credential_encrypted' => Crypt::encryptString('password123'),
             'routeros_version' => '7.12.1',
             'sync_offset_minutes' => $this->faker->numberBetween(0, 59),
             'status' => 'HEALTHY',

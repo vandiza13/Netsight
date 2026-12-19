@@ -2,10 +2,10 @@
 
 namespace Database\Factories;
 
-use App\Models\Router;
-use App\Models\StaffNoc;
-use App\Models\TorchSession;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Vandiza\NetsightCore\Models\Router;
+use Vandiza\NetsightCore\Models\StaffNoc;
+use Vandiza\NetsightCore\Models\TorchSession;
 
 class TorchSessionFactory extends Factory
 {
