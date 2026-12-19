@@ -90,7 +90,7 @@ defineEmits<{
 
 const auth = useAuthStore()
 const router = useRouter()
-const appVersion = import.meta.env.VITE_APP_VERSION || '1.0.0'
+const appVersion = import.meta.env.VITE_APP_VERSION || '1.9.0'
 
 const dropdownOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)

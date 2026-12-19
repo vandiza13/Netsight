@@ -769,7 +769,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             pull_or_load_images(manifest, Path(args.bundle) if args.bundle else None, vpn_enabled)
         else:
             reg = (args.registry or "ghcr.io/vandiza13").rstrip("/")
-            app_ver = (args.version or "1.0.0").lstrip("v")
+            app_ver = (args.version or "1.9.0").lstrip("v")
             vpn_ver = "1.0.0"
             images = {
                 "app": f"{reg}/netsight-app:{app_ver}",

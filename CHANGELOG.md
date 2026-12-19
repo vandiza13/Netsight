@@ -1,45 +1,95 @@
 # CHANGELOG
 
-Semua pembaruan pada aplikasi Netsight akan dicatat di file ini agar terstruktur dan mudah dilacak sebelum di-deploy ke Production.
+Semua pembaruan fitur, perbaikan (*patching*), peningkatan keamanan, dan optimasi pada NETSIGHT dicatat di file ini secara kronologis.
 
-Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`**):
-- **MAJOR (`1.x.x`):** Perubahan arsitektur besar / *breaking change* yang tidak kompatibel mundur.
-- **MINOR (`1.X.0`):** Penambahan **fitur baru** (mis. `1.1.0`, `1.2.0`).
-- **PATCH (`1.x.X`):** Perbaikan bug (*patching*) atau penyempurnaan pada fitur yang sudah ada (mis. `1.0.1`, `1.0.2`).
+Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `deploy/VERSIONING.md`):
+- **MAJOR (`X.0.0`):** Perubahan arsitektur besar / *breaking change* yang tidak kompatibel mundur.
+- **MINOR (`1.X.0`):** Penambahan **fitur baru** (mis. `1.9.0 → 1.10.0`).
+- **PATCH (`1.9.X`):** Perbaikan bug (*patching*), security patch, optimasi, atau penyempurnaan pada fitur yang sudah ada (mis. `1.9.0 → 1.9.1`).
 
-## [1.0.0] - 2026-12-19
+---
 
-### Baseline Rilis Immutable & Self-Hosted / On-Premise
-- **[ADDED]** Menetapkan **`v1.0.0`** sebagai baseline rilis resmi (sinkron dengan `VERSION`, label Docker, manifest rilis, dan tampilan TopBar).
-- **[ADDED]** Pipeline CI/CD *Build Once → Smoke Test → Promote* dengan 3 image immutable (`netsight-app`, `netsight-web`, dan `netsight-vpn` berversi terpisah di `docker/vpn/VERSION`).
-- **[ADDED]** Engine CLI `netsight-ctl` (install online/offline, check, update atomik + auto-backup + auto-rollback, restore, GeoIP, status, doctor), `deploy/compose.base.yml`, `deploy/env.defaults`, dan banner notifikasi update khusus `ADMIN`.
-- **[ADDED]** Built-in Dual-Engine VPN Server (WireGuard RouterOS v7+ & OpenVPN TCP RouterOS v6.43+), ACS TR-069 Fase 0–5 + alert read/dedup, OLT SNMP, Network Map, dan Torch Live Diagnostics.
-- **[FIXED]** Hardening keamanan lisensi (`NETSIGHT_PUBLIC_KEY` fail-closed di production, verifikasi RSA sebelum simpan ke `storage/app/license.key`), `.dockerignore`, penutupan `/debug-log`, penghapusan `public/test_snmp.php`, dan penghapusan `chmod 666 .env`.
-- **[CHANGED]** Standar infrastruktur instalasi baru: `postgres:17-alpine` (override `postgres:16-alpine` tetap didukung untuk VPS lama) dan `redis:7.4-alpine`.
+## [1.9.0] - 2026-12-19
 
-## [Unreleased / Ready to Deploy] - 2026-08-01
+### Immutable Release & Self-Hosted / On-Premise Update Engine
+- **[ADDED]** Pipeline CI/CD *Build Once → Smoke Test & Hygiene Gate → Promote → Release Manifest* dengan 3 image immutable berversi (`netsight-app`, `netsight-web`, dan `netsight-vpn` berversi terpisah di `docker/vpn/VERSION`).
+- **[ADDED]** CLI `netsight-ctl` (`install`, `check`, `update`, `rollback`, `backup`, `restore`, `update-geoip`, `status`, `doctor`), template modular `deploy/compose.base.yml`, `deploy/env.defaults`, `deploy/compose.override.example.yml`, dan `deploy/README.md`.
+- **[ADDED]** Offline update bundle `.tar.zst` + `release-manifest.json` + `SHA256SUMS` terbit otomatis di GitHub Releases pada setiap tag SemVer.
+- **[ADDED]** Endpoint read-only `GET /api/system/version` (khusus `ADMIN`, aman air-gapped) dan komponen notifikasi `UpdateBanner.vue`.
+- **[ADDED]** File tunggal `VERSION` (sinkron ke config Laravel, Docker label, dan `TopBar.vue`), `deploy/VERSIONING.md`, serta test suite `LicenseHardeningTest`, `SystemUpdateCheckTest`, dan `deploy/tests/test_netsight_ctl.py`.
+- **[CHANGED]** `install.sh` diubah menjadi thin bootstrapper (tanpa `docker compose --build`); standar infrastruktur baru: `postgres:17-alpine` (override `postgres:16-alpine` tetap didukung untuk VPS lama) dan `redis:7.4-alpine` (mengganti `redis:8.6-alpine` yang EOL).
+- **[CHANGED]** Memensiunkan pipeline ganda `yakpro-po` dan `build-onpremise.bat`; menambahkan dukungan template tenant immutable `docker-compose.tenant-immutable.yml` dan *canary rollout* di VPS B.
+- **[SECURITY]** Menambahkan `.dockerignore`, menghapus `ARG GITHUB_TOKEN` dari `Dockerfile`, menutup route `/debug-log`, menghapus `public/test_snmp.php`, menghentikan `chmod 666 .env` (menjadi `0640`), memperketat `POST /api/settings/license` (throttle, verifikasi RSA sebelum simpan atomik ke `storage/app/license.key`, auth `ADMIN` saat lisensi aktif), serta *fail-closed* `NETSIGHT_PUBLIC_KEY` di environment `production`.
+- **[SECURITY]** Memindahkan seluruh pemanggilan `env()` langsung di luar `config/` ke `config/*.php` dan mengikat Redis `6379` / Grafana `3000` di `docker-compose.prod.yml` ke `127.0.0.1` / bridge privat.
+- **[FIXED]** Memperbaiki volume persisten `storage_app` & `storage_logs`, menghapus `target: final` rusak dan *double Horizon* di `docker-compose.prod.yml`, menjadikan PHP-FPM tunable (`pm = dynamic`), memperbaiki bug cache TTL `LicenseGuardMiddleware`, dan mencegah `cache:clear` global saat update lisensi.
+- **[FIXED]** Mengaktifkan Unix socket `supervisorctl` di `docker/supervisord.conf` agar healthcheck smoke test & `netsight-ctl` berjalan akurat.
+- **[FIXED]** Menambahkan `--project-directory .` pada validasi template Compose bersarang di CI dan membersihkan file `__pycache__` dari repository.
 
-### UI/UX & Data Tampilan
-- **[FIXED]** Memperbaiki properti *Uptime* OLT yang sebelumnya gagal terkirim (hanya tampil `--d --h`). Menambahkan fungsi *Accessor* (`getUptimeAttribute`) dan mengatur array `$appends` pada Model `Olt.php` (di repositori `Netsight-core`) agar selalu terserialisasi ke JSON API.
-- **[CHANGED]** Merombak tata letak CSS pada tombol *action* (View Chart & Delete) di komponen `TorchHistoryTable.vue`. Mematenkan dimensi dan menerapkan `flex-direction: row` untuk memastikan tombol tidak *stretch* secara vertikal.
-- **[CHANGED]** Membersihkan aplikasi dari ikon *emoji* standar OS (seperti 👈, 🗑️, 📊) dan menggantinya dengan ikon *Outline SVG* modern (`lucide-icons` kompatibel) di seluruh halaman `InspectPage.vue`, `TorchViewer.vue`, dan tabel riwayat agar desain tampak premium dan seragam.
-- **[ADDED]** Dokumentasi struktur proyek `PROJECT_STRUCTURE.md` untuk mengklarifikasi alur pemisahan dan penggabungan sistem repositori (`Netsight` dan `Netsight-core`), serta instruksi penanganan GitHub Actions.
+## [1.8.0] - 2026-12-19
 
-## [Unreleased / Ready to Deploy] - 2026-07-25
+### Built-in Dual-Engine VPN Server & Penyempurnaan Alert ACS
+- **[ADDED]** Container terisolasi `netsight-vpn` (WireGuard RouterOS v7+ & OpenVPN TCP RouterOS v6.43+), `VpnManagerService`, halaman UI `VpnManagementPage.vue`, command `netsight:vpn-sync`, profile `--profile vpn` pada Compose & installer, serta test `VpnManagerTest` & `VpnSubnetAndScriptTest`.
+- **[ADDED]** Fitur *mark-as-read* pada alert ACS tanpa menandai selesai, badge/banner alert belum dibaca, filter view, dan endpoint deduplikasi alert usang.
+- **[FIXED]** Memperbaiki posisi floating alert badge, tumpang-tindih pill `AKTIF`, bug UI & keselarasan ambang RX di seluruh modal ACS, serta menghapus mapping port UDP 3478 STUN GenieACS yang tidak terpakai.
 
-### UI/UX & Tampilan Utama (Dashboard NOC)
-- **[REMOVED]** Menghapus grafik *PppoeDistributionChart* dan *RouterHealthGrid* (kartu kotak-kotak) yang terlalu memakan tempat dan membingungkan secara visual.
-- **[ADDED]** Menambahkan komponen baru `RouterHealthTable.vue`. Menampilkan seluruh status router dalam format tabel baris yang sangat padat informasi (Nama, IP, RouterOS, Status Koneksi 🟢🔴, Last Sync).
-- **[CHANGED]** Merombak tata letak `DashboardPage.vue` menjadi sistem *Split Layout* 70/30:
-  - 70% Layar Kiri: Tabel Monitoring Router.
-  - 30% Layar Kanan: Log Aktivitas Sistem & Riwayat Diagnostik (Torch).
-- **[FIXED]** Memperbaiki atribusi aktor di `ActivityFeed.vue`. Mengubah relasi dari `user` menjadi `staff_noc_id` (`log.staff?.name`) sehingga nama asli staf (misal: "Administrator" atau "Budi") muncul di log, bukan sekadar tulisan "System".
-- **[CHANGED]** Menerjemahkan seluruh riwayat tindakan API mentah di `ActivityFeed.vue` menjadi Bahasa Indonesia yang cerdas dan kontekstual (contoh: "menghapus router BimaNet" atau "memantau aliran jaringan (Torch)").
+## [1.7.0] - 2026-10-18 s.d. 2026-11-18
 
-### Fitur Visualisasi Interface Router (Backend & Frontend)
-- **[ADDED]** Modul `RouterInterfaceViewer` dan desain *Metal Rack* realistis untuk melihat *port-port* fisik (RJ45 / SFP) beserta lampu LED indikator *link* menyala/mati secara visual.
-- **[ADDED]** Tabel Database baru via migrasi: `2026_07_23_000001_create_router_interfaces_cache_table.php` untuk menyimpan *cache state interface* (mengurangi beban API MikroTik).
-- **[ADDED]** Model `RouterInterfaceCache` pada modul internal `Netsight-core`.
-- **[ADDED]** Penambahan *endpoint* khusus pada `RouterController.php` (di dalam `Netsight-core`) untuk mengambil pembaruan trafik antarmuka (*live traffic monitoring*) tanpa perlu me-refresh halaman.
-- **[FIXED]** Memperbaiki sistem *fallback* pembacaan kecepatan jaringan untuk *port* berbasis serat optik SFP+ (10Gbps) di `MikrotikApiService.php`.
-- **[CHANGED]** Pengelompokan tipe *interface* pada UI menjadi jauh lebih teratur: memisahkan antarmuka fisik (Ethernet/SFP), antarmuka Virtual (VLAN/Bonding/Bridge), dan Tunnel (VPN/PPPoE).
+### ACS TR-069 Enterprise (Fase 0–5) & Akurasi Telemetry Inspect
+- **[ADDED]** **Fase 0–1:** Engine sinkronisasi chunked + background scheduler, badge status sync, tombol sync manual, filter vendor dinamis, scope status, sorting multi-kolom, dan redesign tabel + stat card interaktif + ekspor CSV.
+- **[ADDED]** **Fase 2:** Wi-Fi QR Code modal, terminal diagnostik live, grafik optik sparkline (`acs_device_metrics`), relasi perangkat, dan client inspect.
+- **[ADDED]** **Fase 3:** Zero-touch provisioning profiles (`acs_profiles`), bulk operations floating bar, live batch progress modal, area auto-tagging, dan inbox ONT baru.
+- **[ADDED]** **Fase 4:** Alert rules engine, notifikasi Telegram & WhatsApp, deteksi degradasi optik, analitik spektrum optik, dan tab korelasi lintas modul.
+- **[ADDED]** **Fase 5:** RBAC gating ACS UI, modal konfirmasi Serial Number untuk factory reset/delete, enkripsi secret notifikasi, rate limit per aksi/perangkat, circuit breaker & abort batch, serta audit trail viewer & `AcsSecurityAndAuditTest`.
+- **[ADDED]** Task tracker tab, dukungan TR-181, dan penanganan respons `202 Accepted` GenieACS.
+- **[FIXED]** Penyempurnaan besar akurasi `Inspect` / `monitor-traffic`, guardrail API MikroTik, presisi counter SNMP, grafik/PDF, dan ownership RBAC (`6673f5c` / `2a13396`).
+- **[FIXED]** Pembersihan pesan eksekusi ACS dan perbaikan bug penanganan backend TR-181 & alert.
+
+## [1.6.0] - 2026-08-17 s.d. 2026-09-27
+
+### Network Map (Leaflet) & Smart Sync
+- **[ADDED]** Halaman `NetworkMapPage.vue` berbasis Leaflet dengan node & fiber line (`network_nodes`, `fiber_lines`), marker cluster, drawer detail node, filter dinamis, smart sync dengan debounce, pagination `per_page`, dan dukungan data demo schema.
+- **[CHANGED]** Redesign halaman Login dengan animasi jaringan 3D; beralih ke OSM tiles dengan CSS invert untuk mode gelap tanpa ketergantungan API key pihak ketiga.
+- **[PERF]** Mengurangi query N+1 dan mengoptimalkan ukuran payload GeoJSON pada API Network Map.
+- **[FIXED]** Memperbaiki infinite loop Leaflet, fetch API drawer node, reset state, transparansi/z-index dropdown smart sync, pencarian case-insensitive PostgreSQL (`ILIKE`), kolom query OLT smart sync (`ip_address`, `vendor_code`), logika status live router `HEALTHY`, dan styling badge aktif.
+
+## [1.5.0] - 2026-08-15 s.d. 2026-08-17
+
+### Sistem Lisensi RSA, Arsitektur On-Premise & Migrasi GHCR
+- **[ADDED]** Middleware `LicenseGuardMiddleware`, endpoint cek/update lisensi (`LicenseUpdateController`) dengan fallback persistent storage, serta arsitektur awal instalasi On-Premise.
+- **[CHANGED]** Memigrasikan pipeline deployment VPS A/B dari SCP tarball ke GitHub Container Registry (GHCR).
+- **[SECURITY]** Memperketat bypass skema tenant PostgreSQL (`DB_SCHEMA` via env) dan perlindungan file `.env*` / `docker/secrets` saat deploy.
+- **[FIXED]** Memperbaiki permission `chmod`/copy folder `public` saat rolling update tenant, menghapus duplikasi route lisensi lama, menstabilkan cache lisensi 24 jam, memperbaiki batas RAM & supervisord GenieACS, serta memperbaiki isu `rsync` vanishing files.
+
+## [1.4.0] - 2026-08-02 s.d. 2026-08-14
+
+### Integrasi TR-069 GenieACS v1 & Isolasi Multi-Tenant
+- **[ADDED]** Layanan inti `GenieAcsService`, halaman `AcsManagementPage.vue`, polling connected clients, remote konfigurasi Wi-Fi Dual-Band & lanjutan, konfigurasi PPPoE jarak jauh, diagnostik Ping & UploadDiagnostics, factory reset, delete device, kolom `Last Inform`, auto-setup provision on boot, dan mock data demo sandbox untuk ACS.
+- **[ADDED]** Dukungan XPON ZICG GM220-S (MAC & RX Power), profil ZTE, serta isolasi multi-tenant ketat (`_tags`) di `GenieAcsService` dan pembatasan RBAC menu ACS.
+- **[PERF]** Mengoptimalkan `SyncGenieAcsDevicesJob` dari `updateOrCreate` menjadi bulk upsert.
+- **[FIXED]** Menyelesaikan 9+ bug GenieACS (anti-overload RMS, exception connection request, mapping TR-098/TR-181, `env()` → `config()` di `GenieAcsService`, pencegahan Fault 9008, double URL-encoding device ID, timeout NAT 15s, deteksi client WLAN vs LAN ZTE, migrasi `has_5g`, isolasi cache key per schema, pembersihan device usang, dan perbaikan mapping `MaxClients`/SVG Wi-Fi).
+
+## [1.3.0] - 2026-07-30 s.d. 2026-08-02
+
+### OLT & ONU SNMP Management
+- **[ADDED]** Model & UI `OltManagementPage.vue`, `OltProfileManager` (HiOSO/C-Data v2 25355 OIDs, VSOL, HSan, ZTE, Huawei, plus profil V-SOL EPON Old Firmware & Fastlink GPON KingType), `OltSnmpService`, polling background dengan auto-matching, custom SNMP port, OID Debugger Tool, tombol Sync Redaman, riwayat sinyal ONU (`olt_onu_histories`), polling `sysUpTime`, dan `sysDescr`.
+- **[FIXED]** Memaksa fallback SNMP v1 & heuristik anti-truncation untuk walk OLT besar (HiOSO/C-Data), menambah sleep antar walk agar OLT tidak overload, menaikkan timeout SNMP walk pada jalur VPN, memperbaiki parsing indeks `Board.PON.ONU`, formula daya optik `hioso_v2`, OID MAC `.11`, dan serialisasi accessor `uptime` OLT.
+
+## [1.2.0] - 2026-07-28 s.d. 2026-07-31
+
+### SNMP Live Traffic, Traffic History 30 Hari & Router Health Cards
+- **[ADDED]** `SnmpTrafficService`, `SnmpHealthService`, dashboard trafik live SNMP, ekstensi PHP `snmp` di Docker, dropdown dinamis interface yang dipantau, penyimpanan histori & tren trafik 30 hari (ala Zabbix: metrik MIN/MAX/AVG/P95/Total Volume), Health Card Grid dengan CPU/RAM/Uptime/core CPU/board name, kapasitas bandwidth per router, helper skrip quick-setup SNMP 1-klik, tooltip interaktif form router, dan login demo 1-klik.
+- **[FIXED]** Memperbaiki parsing string counter 64-bit agar tidak kehilangan presisi, fallback 32-bit / `NoSuchInstance`, fallback OID `host`/`ip_address` & voltage PSU, lonjakan/drop perhitungan akibat interval polling terlalu rapat, downsampling bucket 12H/24H/7D/30D, serta menampilkan status offline SNMP dengan rapi.
+
+## [1.1.0] - 2026-07-22 s.d. 2026-07-27
+
+### Aksi Remediasi Live, Interface Metal Rack & Redesign Dashboard
+- **[ADDED]** Tombol **Kick Session** & **Ping-ONT** langsung di header Live Inspection, badge vendor modem (`MacVendorHelper`), inspektor log disconnect pelanggan, smart diagnostic engine 4-tier, logo SVG brand resmi di `TorchViewer.vue`, `RouterInterfaceViewer` bergaya *Metal Rack* (port RJ45/SFP + LED link + Live Monitor slide panel), revamp Dashboard split 70/30 (`RouterHealthTable`, `ActivityFeed`), dan pembaruan Design System (tema gelap/terang, aksesibilitas, toast global).
+- **[FIXED]** Memperbaiki fallback kecepatan SFP+ 10Gbps, sync interface on-demand, atribusi aktor `staff_noc_id` di `ActivityFeed`, terjemahan aktivitas API ke Bahasa Indonesia, dimensi tombol `TorchHistoryTable`, penggantian emoji ke SVG outline, regex username PPPoE mendukung karakter `@`, dan perbaikan error stream demo `TorchStreamController`.
+
+## [1.0.0] - 2026-07-14 s.d. 2026-07-17
+
+### Rilis Fondasi: Auth, Torch Engine, Demo Sandbox & SaaS Multi-Tenant
+- **[ADDED]** Autentikasi staf NOC dengan **TOTP 2FA**, **RBAC** (`ADMIN`, `TIER_2`, `TIER_1`), **Audit Trail**, manajemen Router & Staff, **Torch Live Diagnostics** (guardrail CPU, SSE stream, watchdog sesi yatim), layout cetak A4 PDF, `ProfilePage`, tombol salin manual TOTP key, serta tombol Test Connection router.
+- **[ADDED]** Pemisahan arsitektur package privat **`vandiza/netsight-core`**, pool **Demo Sandbox** berbasis schema PostgreSQL (20 pool, throttle 5/hari), dukungan user **RADIUS** (Active Sessions & rate limit Simple Queues), serta fondasi deployment **SaaS Multi-Tenant** (VPS A & VPS B) + Docker Secrets (`bootstrap/app.php`) + volume persisten `geoip_data`.
+- **[SECURITY]** Memblokir CRUD staf untuk akun demo, memaksa skema HTTPS di produksi, dan menyembunyikan port DB/Redis dari publik.
+- **[FIXED]** Memperbaiki alur TOTP/demo schema pada login, SSE URL demo, `Class Not Found` `PppoeUserCache`, responsif mobile seluruh halaman utama, routing Laravel di `Caddyfile`, password Redis dari Docker secret, dan pipeline deploy GitHub Actions awal.

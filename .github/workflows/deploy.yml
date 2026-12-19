@@ -30,7 +30,7 @@ on:
       min_from_version:
         description: 'Minimum version compatible for in-place update'
         required: false
-        default: '1.0.0'
+        default: '1.9.0'
         type: string
       requires_acs_setup:
         description: 'Flag manifest to run netsight:setup-acs after update'
@@ -454,7 +454,7 @@ jobs:
             --vpn-version "$VPN_VER" \
             --channel "${{ needs.build.outputs.channel }}" \
             --commit-sha "${{ needs.build.outputs.short_sha }}" \
-            --min-from-version "${{ github.event.inputs.min_from_version || '1.0.0' }}" \
+            --min-from-version "${{ github.event.inputs.min_from_version || '1.9.0' }}" \
             --requires-acs-setup "${{ github.event.inputs.requires_acs_setup || 'false' }}" \
             --requires-vpn-restart "${{ needs.build.outputs.vpn_rebuilt }}" \
             --app-image "${{ env.APP_IMAGE_NAME }}:${APP_VER}@${{ needs.build.outputs.app_digest }}" \

@@ -24,24 +24,24 @@ ctl = load_netsight_ctl()
 
 class NetsightCtlUnitTests(unittest.TestCase):
     def test_semver_parsing_and_comparison(self):
-        self.assertEqual(ctl.parse_semver("1.0.0"), (1, 0, 0))
+        self.assertEqual(ctl.parse_semver("1.9.0"), (1, 9, 0))
         self.assertEqual(ctl.parse_semver("v1.12.4-rc1"), (1, 12, 4))
-        self.assertEqual(ctl.compare_semver("1.0.0", "1.0.1"), -1)
-        self.assertEqual(ctl.compare_semver("1.0.1", "1.1.0"), -1)
-        self.assertEqual(ctl.compare_semver("1.2.0", "1.2.0"), 0)
+        self.assertEqual(ctl.compare_semver("1.9.0", "1.9.1"), -1)
+        self.assertEqual(ctl.compare_semver("1.9.1", "1.10.0"), -1)
+        self.assertEqual(ctl.compare_semver("1.10.0", "1.10.0"), 0)
         self.assertEqual(ctl.compare_semver("2.0.0", "1.9.9"), 1)
         with self.assertRaises(ValueError):
             ctl.parse_semver("not-a-version")
 
     def test_version_compatibility_gate(self):
-        ok, msg = ctl.check_version_compatibility("1.0.0", "1.1.0", "1.0.0")
+        ok, msg = ctl.check_version_compatibility("1.9.0", "1.10.0", "1.9.0")
         self.assertTrue(ok, msg)
 
-        ok, msg = ctl.check_version_compatibility("0.9.0", "1.5.0", "1.0.0")
+        ok, msg = ctl.check_version_compatibility("1.5.0", "1.10.0", "1.9.0")
         self.assertFalse(ok)
         self.assertIn("min_from_version", msg)
 
-        ok, msg = ctl.check_version_compatibility("1.2.0", "1.1.0", "1.0.0")
+        ok, msg = ctl.check_version_compatibility("1.10.0", "1.9.1", "1.9.0")
         self.assertFalse(ok)
         self.assertIn("rollback", msg)
 
@@ -80,13 +80,13 @@ class NetsightCtlUnitTests(unittest.TestCase):
 
     def test_manifest_schema_validation(self):
         valid = {
-            "version": "1.1.0",
+            "version": "1.10.0",
             "vpn_version": "1.0.0",
             "channel": "stable",
-            "min_from_version": "1.0.0",
+            "min_from_version": "1.9.0",
             "images": {
-                "app": "reg/app:1.1.0",
-                "web": "reg/web:1.1.0",
+                "app": "reg/app:1.10.0",
+                "web": "reg/web:1.10.0",
                 "vpn": "reg/vpn:1.0.0",
             },
         }
@@ -98,21 +98,21 @@ class NetsightCtlUnitTests(unittest.TestCase):
     def test_sha256_and_sha256sums_parser(self):
         with tempfile.TemporaryDirectory() as tmp:
             tdir = Path(tmp)
-            data_file = tdir / "netsight-bundle-1.0.0.tar.zst"
+            data_file = tdir / "netsight-bundle-1.9.0.tar.zst"
             data_file.write_bytes(b"hello-netsight")
             digest = ctl.sha256_file(data_file)
             sums = tdir / "SHA256SUMS"
-            sums.write_text(f"{digest}  *netsight-bundle-1.0.0.tar.zst\n", encoding="utf-8")
+            sums.write_text(f"{digest}  *netsight-bundle-1.9.0.tar.zst\n", encoding="utf-8")
             parsed = ctl.parse_sha256sums(sums)
-            self.assertEqual(parsed["netsight-bundle-1.0.0.tar.zst"], digest)
+            self.assertEqual(parsed["netsight-bundle-1.9.0.tar.zst"], digest)
 
     def test_format_env_images(self):
-        rendered = ctl.format_env_images("reg/app:1.1.0", "reg/web:1.1.0", "reg/vpn:1.0.0", "v1.1.0", "v1.0.0")
+        rendered = ctl.format_env_images("reg/app:1.10.0", "reg/web:1.10.0", "reg/vpn:1.0.0", "v1.10.0", "v1.0.0")
         parsed = ctl.parse_env_text(rendered)
-        self.assertEqual(parsed["APP_VERSION"], "1.1.0")
+        self.assertEqual(parsed["APP_VERSION"], "1.10.0")
         self.assertEqual(parsed["VPN_VERSION"], "1.0.0")
-        self.assertEqual(parsed["APP_IMAGE"], "reg/app:1.1.0")
-        self.assertEqual(parsed["WEB_IMAGE"], "reg/web:1.1.0")
+        self.assertEqual(parsed["APP_IMAGE"], "reg/app:1.10.0")
+        self.assertEqual(parsed["WEB_IMAGE"], "reg/web:1.10.0")
         self.assertEqual(parsed["VPN_IMAGE"], "reg/vpn:1.0.0")
 
     def test_prune_old_backups_keeps_newest_n(self):
@@ -136,7 +136,7 @@ class NetsightCtlUnitTests(unittest.TestCase):
             (idir / "compose.base.yml").write_text("services: {}\n", encoding="utf-8")
             (idir / "compose.override.yml").write_text("services: {}\n", encoding="utf-8")
             (idir / ".env").write_text("APP_ENV=production\n", encoding="utf-8")
-            (idir / ".env.images").write_text("APP_VERSION=1.0.0\n", encoding="utf-8")
+            (idir / ".env.images").write_text("APP_VERSION=1.9.0\n", encoding="utf-8")
             cmd = ctl.build_compose_base_cmd(idir, vpn_enabled=True)
             self.assertIn("compose.override.yml", " ".join(cmd))
             self.assertIn("--env-file", cmd)
@@ -147,18 +147,18 @@ class NetsightCtlUnitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             idir = Path(tmp)
             (idir / ".env").write_text("APP_ENV=production\nLICENSE_KEY=NS-1\n", encoding="utf-8")
-            (idir / ".current_version").write_text("1.0.0\n", encoding="utf-8")
+            (idir / ".current_version").write_text("1.9.0\n", encoding="utf-8")
             (idir / "env.defaults").write_text("LICENSE_KEY=\nNEW_KEY=default\n", encoding="utf-8")
             manifest = {
-                "version": "1.1.0",
+                "version": "1.10.0",
                 "vpn_version": "1.0.0",
                 "channel": "stable",
-                "min_from_version": "1.0.0",
+                "min_from_version": "1.9.0",
                 "requires_vpn_restart": False,
                 "requires_acs_setup": True,
                 "images": {
-                    "app": "reg/app:1.1.0",
-                    "web": "reg/web:1.1.0",
+                    "app": "reg/app:1.10.0",
+                    "web": "reg/web:1.10.0",
                     "vpn": "reg/vpn:1.0.0",
                 },
             }
@@ -166,7 +166,7 @@ class NetsightCtlUnitTests(unittest.TestCase):
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             rc = ctl.main(["--dir", str(idir), "update", "--manifest", str(manifest_path), "--dry-run"])
             self.assertEqual(rc, 0)
-            self.assertEqual((idir / ".current_version").read_text(encoding="utf-8").strip(), "1.0.0")
+            self.assertEqual((idir / ".current_version").read_text(encoding="utf-8").strip(), "1.9.0")
             self.assertNotIn("NEW_KEY", (idir / ".env").read_text(encoding="utf-8"))
 
 

@@ -75,7 +75,7 @@ def main() -> int:
     parser.add_argument("--vpn-version", required=True)
     parser.add_argument("--channel", required=True, choices=["beta", "stable", "lts"])
     parser.add_argument("--commit-sha", default="")
-    parser.add_argument("--min-from-version", default="1.0.0")
+    parser.add_argument("--min-from-version", default="1.9.0")
     parser.add_argument("--requires-acs-setup", default="false")
     parser.add_argument("--requires-vpn-restart", default="false")
     parser.add_argument("--breaking-changes", default="")

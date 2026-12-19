@@ -27,7 +27,7 @@ RUN composer install \
 # ---------------------------------------------------------------------------
 FROM php:8.4-fpm-alpine AS final
 
-ARG APP_VERSION=1.0.0
+ARG APP_VERSION=1.9.0
 
 LABEL maintainer="NETSIGHT Team"
 LABEL version="${APP_VERSION}"

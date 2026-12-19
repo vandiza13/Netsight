@@ -2,7 +2,7 @@
 # Eliminates manual public/ extraction & chown on VPS B.
 services:
   app:
-    image: ${APP_IMAGE:?Set APP_IMAGE (e.g. ghcr.io/vandiza13/netsight-app:1.0.0)}
+    image: ${APP_IMAGE:?Set APP_IMAGE (e.g. ghcr.io/vandiza13/netsight-app:1.9.0)}
     container_name: netsight_tenant_${TENANT_NAME}
     restart: unless-stopped
     environment:
@@ -27,7 +27,7 @@ services:
           memory: ${TENANT_MEMORY_RESERVATION:-96M}
 
   web:
-    image: ${WEB_IMAGE:?Set WEB_IMAGE (e.g. ghcr.io/vandiza13/netsight-web:1.0.0)}
+    image: ${WEB_IMAGE:?Set WEB_IMAGE (e.g. ghcr.io/vandiza13/netsight-web:1.9.0)}
     container_name: netsight_tenant_${TENANT_NAME}_web
     restart: unless-stopped
     depends_on:
