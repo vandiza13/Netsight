@@ -28,12 +28,12 @@
             <button
               class="btn btn-secondary btn-alert-trigger"
               @click="isAnalyticsModalOpen = true"
-              :title="(store.stats?.unresolved_alerts ?? 0) > 0 ? `Analitik Kesehatan Optik & ${store.stats.unresolved_alerts} Peringatan Aktif` : 'Analitik Kesehatan Optik & Feed Peringatan'"
+              :title="unreadAlertsCount > 0 ? `${unreadAlertsCount} peringatan baru (${store.stats?.unresolved_alerts ?? 0} total aktif)` : ((store.stats?.unresolved_alerts ?? 0) > 0 ? `${store.stats.unresolved_alerts} peringatan aktif (semua sudah dibaca)` : 'Analitik Kesehatan Optik & Feed Peringatan')"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
               <span>Alert & Analitik</span>
-              <span v-if="(store.stats?.unresolved_alerts ?? 0) > 0" class="badge-alert-count">
-                {{ store.stats.unresolved_alerts > 99 ? '99+' : store.stats.unresolved_alerts }}
+              <span v-if="unreadAlertsCount > 0" class="badge-alert-count">
+                {{ unreadAlertsCount > 99 ? '99+' : unreadAlertsCount }}
               </span>
             </button>
             <button v-if="auth.isAdmin" class="btn btn-outline" @click="isAlertSettingsModalOpen = true" title="Konfigurasi Notifikasi Bot Telegram & WhatsApp Gateway (Admin)">
@@ -55,14 +55,24 @@
           </div>
         </section>
 
-        <!-- Active Alerts Banner -->
-        <div v-if="(store.stats?.unresolved_alerts ?? 0) > 0" class="alert-box alert-box--critical fade-in" @click="isAnalyticsModalOpen = true">
+        <!-- Active Unread Alerts Banner (hidden once marked as read) -->
+        <div v-if="unreadAlertsCount > 0" class="alert-box alert-box--critical fade-in" @click="isAnalyticsModalOpen = true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <div class="alert-content-flex">
-            <strong>Terdeteksi {{ store.stats.unresolved_alerts }} Peringatan Jaringan Aktif!</strong>
-            <p>Terdapat redaman kritis (&lt; -27 dBm atau &gt; -4 dBm), penurunan optik drastis, atau inform TR-069 macet. Klik untuk melihat rincian.</p>
+            <strong>
+              Terdeteksi {{ unreadAlertsCount }} Peringatan Baru Belum Dibaca
+              <span v-if="(store.stats?.unresolved_alerts ?? 0) > unreadAlertsCount" style="font-weight: 400; opacity: 0.85;">
+                ({{ store.stats.unresolved_alerts }} total aktif)
+              </span>
+            </strong>
+            <p>Terdapat redaman kritis (&lt; -27 dBm atau &gt; -4 dBm), penurunan optik drastis, atau inform TR-069 macet. Tandai sudah dibaca agar banner tidak terus muncul.</p>
           </div>
-          <button class="btn btn-sm btn-outline-white" @click.stop="isAnalyticsModalOpen = true">Lihat Rincian &rarr;</button>
+          <div class="alert-banner-actions">
+            <button class="btn btn-sm btn-outline-white" :disabled="isMarkingAllRead" @click.stop="handleMarkAllAlertsRead">
+              {{ isMarkingAllRead ? 'Menandai...' : '✓✓ Tandai Dibaca' }}
+            </button>
+            <button class="btn btn-sm btn-outline-white" @click.stop="isAnalyticsModalOpen = true">Lihat Rincian &rarr;</button>
+          </div>
         </div>
 
         <!-- Sync Error Alert Banner -->
@@ -769,8 +779,25 @@ const isProfilesModalOpen = ref(false)
 const isBatchModalOpen = ref(false)
 const isAlertSettingsModalOpen = ref(false)
 const isAnalyticsModalOpen = ref(false)
+const isMarkingAllRead = ref(false)
 const activeBatchId = ref('')
 const activeBatchAction = ref('')
+
+const unreadAlertsCount = computed(() => {
+  return Number(store.stats?.unread_alerts ?? 0)
+})
+
+const handleMarkAllAlertsRead = async () => {
+  isMarkingAllRead.value = true
+  try {
+    const res = await store.markAllAlertsRead()
+    showNotification(res?.message || 'Semua peringatan ditandai sudah dibaca.')
+  } catch (err: any) {
+    showNotification(err?.message || 'Gagal menandai peringatan sudah dibaca.', 'error')
+  } finally {
+    isMarkingAllRead.value = false
+  }
+}
 
 const bulkPromptModal = reactive({
   open: false,
@@ -1646,6 +1673,12 @@ onUnmounted(() => {
 }
 .alert-content-flex {
   flex: 1;
+}
+.alert-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .btn-alert-trigger {
   position: relative;

@@ -13,6 +13,8 @@ export const useAcsStore = defineStore('acs', () => {
     unlinked: 0,
     stale: 0,
     new_ont: 0,
+    unresolved_alerts: 0,
+    unread_alerts: 0,
     vendors: [],
     areas: [],
     sync: null
@@ -376,10 +378,11 @@ export const useAcsStore = defineStore('acs', () => {
   const notificationConfig = ref<any>(null)
   const healthAnalytics = ref<any>(null)
 
-  const fetchAlerts = async (page = 1, filters: { resolved?: boolean; severity?: string; search?: string } = {}) => {
+  const fetchAlerts = async (page = 1, filters: { resolved?: boolean; read?: boolean; severity?: string; search?: string } = {}) => {
     try {
       const params: any = { page }
       if (filters.resolved !== undefined) params.resolved = filters.resolved
+      if (filters.read !== undefined) params.read = filters.read
       if (filters.severity && filters.severity !== 'all') params.severity = filters.severity
       if (filters.search) params.search = filters.search
 
@@ -389,6 +392,26 @@ export const useAcsStore = defineStore('acs', () => {
     } catch (err: any) {
       console.error('Failed to fetch ACS alerts', err)
       return { data: [], current_page: 1, last_page: 1, total: 0 }
+    }
+  }
+
+  const markAlertRead = async (alertId: number) => {
+    try {
+      const response = await api.post(`/acs/alerts/${alertId}/read`)
+      await fetchStats()
+      return response.data
+    } catch (err: any) {
+      throw err.response?.data || { message: 'Gagal menandai alert sudah dibaca.' }
+    }
+  }
+
+  const markAllAlertsRead = async () => {
+    try {
+      const response = await api.post('/acs/alerts/read-all')
+      await fetchStats()
+      return response.data
+    } catch (err: any) {
+      throw err.response?.data || { message: 'Gagal menandai semua alert sudah dibaca.' }
     }
   }
 
@@ -548,6 +571,8 @@ export const useAcsStore = defineStore('acs', () => {
     notificationConfig,
     healthAnalytics,
     fetchAlerts,
+    markAlertRead,
+    markAllAlertsRead,
     resolveAlert,
     resolveAllAlerts,
     deduplicateAlerts,

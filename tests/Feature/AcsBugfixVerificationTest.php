@@ -450,4 +450,80 @@ class AcsBugfixVerificationTest extends TestCase
         $this->assertFalse($latestA->fresh()->is_resolved);
         $this->assertFalse($latestB->fresh()->is_resolved);
     }
+
+    public function test_mark_alert_read_hides_from_unread_and_prevents_job_recreation(): void
+    {
+        AcsAlertRule::query()->update(['is_active' => false]);
+
+        $device = AcsDevice::create([
+            'genieacs_id' => 'DEV-READ-01',
+            'serial_number' => 'SN-READ-01',
+            'status' => 'online',
+            'rx_power_dbm' => -29.5,
+        ]);
+
+        $rule = AcsAlertRule::create([
+            'name' => 'RX Crit Read Test',
+            'rule_type' => 'rx_threshold',
+            'condition' => '<',
+            'threshold_value' => -27.0,
+            'severity' => 'critical',
+            'is_active' => true,
+            'cooldown_minutes' => 5,
+            'channel' => 'none',
+        ]);
+
+        $alert1 = AcsAlert::create([
+            'acs_alert_rule_id' => $rule->id,
+            'acs_device_id' => $device->id,
+            'severity' => 'critical',
+            'title' => 'RX -29.5 dBm',
+            'message' => 'Test read 1',
+            'is_resolved' => false,
+        ]);
+
+        $alert2 = AcsAlert::create([
+            'acs_alert_rule_id' => $rule->id,
+            'acs_device_id' => $device->id,
+            'severity' => 'warning',
+            'title' => 'Second Alert',
+            'message' => 'Test read 2',
+            'is_resolved' => false,
+        ]);
+
+        $tier1 = StaffNoc::create([
+            'name' => 'Teknisi Read',
+            'email' => 't1-read@netsight.test',
+            'password_hash' => Hash::make('Password123!A'),
+            'role' => 'TIER_1',
+            'is_active' => true,
+            'must_change_password' => false,
+        ]);
+
+        $this->assertEquals(2, $this->actingAs($tier1)->getJson('/api/acs/stats')->json('data.unread_alerts'));
+
+        // Mark single alert as read (TIER_1 allowed)
+        $this->actingAs($tier1)->postJson("/api/acs/alerts/{$alert1->id}/read")->assertStatus(200);
+
+        $alert1->refresh();
+        $this->assertTrue($alert1->is_read);
+        $this->assertFalse($alert1->is_resolved);
+        $this->assertEquals($tier1->id, $alert1->read_by);
+
+        $unreadList = $this->actingAs($tier1)->getJson('/api/acs/alerts?resolved=false&read=false')->assertStatus(200);
+        $this->assertEquals(1, $unreadList->json('data.total'));
+
+        // Mark all remaining unread alerts as read
+        $this->actingAs($tier1)->postJson('/api/acs/alerts/read-all')->assertStatus(200);
+        $this->assertTrue($alert2->fresh()->is_read);
+        $this->assertFalse($alert2->fresh()->is_resolved);
+
+        $stats = $this->actingAs($tier1)->getJson('/api/acs/stats')->assertStatus(200);
+        $this->assertEquals(0, $stats->json('data.unread_alerts'));
+        $this->assertEquals(2, $stats->json('data.unresolved_alerts'));
+
+        // Running EvaluateAcsAlertsJob must NOT recreate the alert because it is still unresolved
+        (new EvaluateAcsAlertsJob())->handle(app(AcsNotificationService::class));
+        $this->assertEquals(2, AcsAlert::where('acs_device_id', $device->id)->count());
+    }
 }

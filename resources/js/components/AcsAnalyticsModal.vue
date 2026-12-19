@@ -24,7 +24,7 @@
           :class="['tab-btn', { active: activeTab === 'alerts' }]"
           @click="activeTab = 'alerts'"
         >
-          🚨 Peringatan Aktif ({{ unresolvedAlertsCount }})
+          🚨 Peringatan{{ unreadAlertsHeaderCount > 0 ? ` (${unreadAlertsHeaderCount} Baru)` : '' }}
         </button>
         <button
           type="button"
@@ -50,12 +50,47 @@
             {{ feedbackMsg }}
           </div>
 
+          <div class="alert-view-pills mb-3">
+            <button
+              type="button"
+              :class="['view-pill', { active: alertView === 'unread' }]"
+              @click="changeAlertView('unread')"
+            >
+              Belum Dibaca ({{ store.stats?.unread_alerts ?? 0 }})
+            </button>
+            <button
+              type="button"
+              :class="['view-pill', { active: alertView === 'active' }]"
+              @click="changeAlertView('active')"
+            >
+              Semua Aktif ({{ store.stats?.unresolved_alerts ?? 0 }})
+            </button>
+            <button
+              type="button"
+              :class="['view-pill', { active: alertView === 'resolved' }]"
+              @click="changeAlertView('resolved')"
+            >
+              Riwayat Selesai
+            </button>
+          </div>
+
           <div class="flex-between align-center mb-3" style="flex-wrap: wrap; gap: 0.5rem;">
             <span class="text-xs text-muted">
-              Menampilkan <strong>{{ alerts.length }}</strong> dari <strong>{{ unresolvedAlertsCount }}</strong> peringatan aktif yang belum selesai.
+              Menampilkan <strong>{{ alerts.length }}</strong> dari <strong>{{ totalAlerts }}</strong> peringatan
+              ({{ alertView === 'unread' ? 'belum dibaca' : (alertView === 'active' ? 'aktif' : 'selesai') }}).
             </span>
-            <div v-if="auth.isTier2 && unresolvedAlertsCount > 0" class="alert-toolbar-actions">
+            <div class="alert-toolbar-actions">
               <button
+                v-if="(store.stats?.unread_alerts ?? 0) > 0 && alertView !== 'resolved'"
+                class="btn btn-primary btn-xs"
+                :disabled="isMarkingAllRead"
+                @click="handleMarkAllRead"
+                title="Tandai sudah dilihat agar tidak muncul sebagai notif baru, tanpa membuat job memicu alert ulang"
+              >
+                {{ isMarkingAllRead ? 'Menandai...' : '✓✓ Tandai Semua Dibaca' }}
+              </button>
+              <button
+                v-if="auth.isTier2 && (store.stats?.unresolved_alerts ?? 0) > 0 && alertView !== 'resolved'"
                 class="btn btn-outline btn-xs"
                 :disabled="isDeduplicating"
                 @click="handleDeduplicate"
@@ -64,6 +99,7 @@
                 {{ isDeduplicating ? 'Membersihkan...' : '🧹 Bersihkan Duplikat' }}
               </button>
               <button
+                v-if="auth.isTier2 && (store.stats?.unresolved_alerts ?? 0) > 0 && alertView !== 'resolved'"
                 class="btn btn-secondary btn-xs"
                 @click="handleResolveAll"
                 title="Tandai semua alert sebagai terselesaikan"
@@ -80,8 +116,11 @@
 
           <div v-else-if="alerts.length === 0" class="empty-state">
             <div class="empty-icon">🛡️</div>
-            <h4>Semua Sistem Normal</h4>
-            <p>Tidak ada peringatan redaman optik atau pemutusan TR-069 saat ini.</p>
+            <h4>{{ alertView === 'unread' ? 'Tidak Ada Peringatan Baru' : (alertView === 'active' ? 'Semua Sistem Normal' : 'Belum Ada Riwayat Selesai') }}</h4>
+            <p v-if="alertView === 'unread' && (store.stats?.unresolved_alerts ?? 0) > 0">
+              Semua {{ store.stats.unresolved_alerts }} peringatan aktif sudah ditandai dibaca. Buka tab <strong>Semua Aktif</strong> untuk melihatnya.
+            </p>
+            <p v-else>Tidak ada peringatan redaman optik atau pemutusan TR-069 pada kategori ini.</p>
           </div>
 
           <div v-else class="alerts-feed">
@@ -89,13 +128,16 @@
               v-for="alert in alerts"
               :key="alert.id"
               class="alert-feed-card"
-              :class="alert.severity"
+              :class="[alert.severity, { 'is-read': alert.is_read }]"
             >
               <div class="alert-top">
                 <div class="alert-badge-row">
                   <span :class="['severity-tag', alert.severity]">
                     {{ alert.severity === 'critical' ? '🚨 Kritis' : (alert.severity === 'warning' ? '⚠️ Peringatan' : 'ℹ️ Info') }}
                   </span>
+                  <span v-if="alert.is_resolved" class="read-state-tag resolved">Selesai</span>
+                  <span v-else-if="alert.is_read" class="read-state-tag read">✓ Dibaca</span>
+                  <span v-else class="read-state-tag unread">● Baru</span>
                   <span class="alert-time">{{ formatTime(alert.created_at) }}</span>
                 </div>
                 <div class="alert-actions">
@@ -108,9 +150,18 @@
                     Lihat ONT &rarr;
                   </button>
                   <button
+                    v-if="!alert.is_resolved && !alert.is_read"
+                    class="btn-mark-read"
+                    @click="handleMarkRead(alert.id)"
+                    title="Tandai sudah dibaca (tetap aktif supaya tidak muncul ulang otomatis)"
+                  >
+                    👁 Dibaca
+                  </button>
+                  <button
+                    v-if="!alert.is_resolved"
                     class="btn-resolve"
                     @click="handleResolve(alert.id)"
-                    title="Tandai Selesai"
+                    title="Tandai Selesai (gunakan saat gangguan sudah diperbaiki)"
                   >
                     ✓ Selesai
                   </button>
@@ -298,13 +349,14 @@ const store = useAcsStore()
 const auth = useAuthStore()
 
 const activeTab = ref<'alerts' | 'spectrum' | 'areas'>('alerts')
+const alertView = ref<'unread' | 'active' | 'resolved'>('unread')
 const isLoadingAlerts = ref(false)
 const isDeduplicating = ref(false)
+const isMarkingAllRead = ref(false)
 const alerts = ref<any[]>([])
 const alertsPage = ref(1)
 const alertsLastPage = ref(1)
 const totalAlerts = ref(0)
-const alertsLoaded = ref(false)
 const analytics = ref<any>(null)
 const feedbackMsg = ref('')
 const feedbackType = ref<'success' | 'danger'>('success')
@@ -320,8 +372,8 @@ const showFeedback = (msg: string, type: 'success' | 'danger' = 'success') => {
   }, 4000)
 }
 
-const unresolvedAlertsCount = computed(() => {
-  return alertsLoaded.value ? totalAlerts.value : (store.stats?.unresolved_alerts ?? 0)
+const unreadAlertsHeaderCount = computed(() => {
+  return Number(store.stats?.unread_alerts ?? 0)
 })
 
 const totalDevicesSpectrum = computed(() => {
@@ -355,20 +407,77 @@ const formatTime = (iso: string) => {
 const loadAlertsPage = async (page = 1) => {
   isLoadingAlerts.value = true
   try {
-    const alertData = await store.fetchAlerts(page, { resolved: false })
+    const filters: { resolved?: boolean; read?: boolean } = {}
+    if (alertView.value === 'unread') {
+      filters.resolved = false
+      filters.read = false
+    } else if (alertView.value === 'active') {
+      filters.resolved = false
+    } else {
+      filters.resolved = true
+    }
+
+    const alertData = await store.fetchAlerts(page, filters)
     alerts.value = alertData.data || []
     alertsPage.value = alertData.current_page || 1
     alertsLastPage.value = alertData.last_page || 1
     totalAlerts.value = Number(alertData.total ?? alerts.value.length)
-    alertsLoaded.value = true
   } finally {
     isLoadingAlerts.value = false
   }
 }
 
+const changeAlertView = async (view: 'unread' | 'active' | 'resolved') => {
+  alertView.value = view
+  await loadAlertsPage(1)
+}
+
 const loadData = async () => {
+  await store.fetchStats()
+  // Default to unread if any, else active if any
+  if ((store.stats?.unread_alerts ?? 0) > 0) {
+    alertView.value = 'unread'
+  } else if ((store.stats?.unresolved_alerts ?? 0) > 0) {
+    alertView.value = 'active'
+  } else {
+    alertView.value = 'unread'
+  }
   await loadAlertsPage(1)
   analytics.value = await store.fetchHealthAnalytics()
+}
+
+const handleMarkRead = async (id: number) => {
+  try {
+    await store.markAlertRead(id)
+    if (alertView.value === 'unread') {
+      alerts.value = alerts.value.filter(a => a.id !== id)
+      totalAlerts.value = Math.max(0, totalAlerts.value - 1)
+      if (alerts.value.length === 0 && totalAlerts.value > 0) {
+        await loadAlertsPage(Math.max(1, alertsPage.value - 1))
+      }
+    } else {
+      const target = alerts.value.find(a => a.id === id)
+      if (target) target.is_read = true
+    }
+    showFeedback('Peringatan ditandai sudah dibaca (tidak akan muncul sebagai notif baru).', 'success')
+    emit('updated')
+  } catch (err: any) {
+    showFeedback(err.message || 'Gagal menandai alert sudah dibaca.', 'danger')
+  }
+}
+
+const handleMarkAllRead = async () => {
+  isMarkingAllRead.value = true
+  try {
+    const res = await store.markAllAlertsRead()
+    showFeedback(res?.message || 'Semua peringatan ditandai sudah dibaca.', 'success')
+    await loadAlertsPage(1)
+    emit('updated')
+  } catch (err: any) {
+    showFeedback(err.message || 'Gagal menandai semua alert sudah dibaca.', 'danger')
+  } finally {
+    isMarkingAllRead.value = false
+  }
 }
 
 const handleResolve = async (id: number) => {
@@ -635,6 +744,68 @@ onUnmounted(() => {
   border: 1px solid rgba(244, 63, 94, 0.3);
   color: #fda4af;
 }
+.alert-view-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.view-pill {
+  background: rgba(30, 41, 59, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.view-pill:hover {
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+.view-pill.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38bdf8;
+  color: #7dd3fc;
+}
+.read-state-tag {
+  font-size: 0.625rem;
+  font-weight: 700;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+}
+.read-state-tag.unread {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fda4af;
+}
+.read-state-tag.read {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+.read-state-tag.resolved {
+  background: rgba(16, 185, 129, 0.15);
+  color: #6ee7b7;
+}
+.alert-feed-card.is-read {
+  opacity: 0.78;
+}
+.btn-mark-read {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #7dd3fc;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-mark-read:hover {
+  background: #38bdf8;
+  color: #0f172a;
+}
+
 .alert-toolbar-actions {
   display: flex;
   align-items: center;
