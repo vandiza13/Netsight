@@ -41,4 +41,6 @@ Thumbs.db
 !/docker/secrets/.gitkeep
 !/docker/secrets/*.example
 *.mmdb
+__pycache__/
+*.pyc
 .DS_Store
