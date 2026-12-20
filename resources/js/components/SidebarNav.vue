@@ -286,6 +286,7 @@ async function handleNav(key: string) {
   color: var(--text-2);
   font-size: 0.8125rem;
   font-weight: 500;
+  text-align: left;
   transition: all var(--transition-fast);
   position: relative;
 }

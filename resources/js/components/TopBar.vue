@@ -175,9 +175,11 @@ function handleLogout() {
   background: var(--surface-2);
 }
 
+/* Mobile navigation lives in MobileBottomNav (Menu tab opens the same
+   drawer), so the top bar keeps only title, status, theme, and account. */
 @media (max-width: 768px) {
   .topbar__menu-btn {
-    display: flex;
+    display: none;
   }
 }
 
@@ -401,12 +403,6 @@ function handleLogout() {
     gap: 8px;
     min-width: 0;
     flex: 1;
-  }
-
-  .topbar__menu-btn {
-    width: 44px;
-    height: 44px;
-    margin-left: -4px;
   }
 
   .topbar__desktop-brand {

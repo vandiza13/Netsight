@@ -1243,27 +1243,19 @@ select.input-modern {
     font-size: 0.82rem;
   }
 
-  .segmented-control-wrapper {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-
-  .segmented-control-wrapper::-webkit-scrollbar {
-    display: none;
-  }
-
   .segmented-control {
     width: 100%;
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .segmented-btn {
-    flex: 1 0 auto;
-    min-height: 42px;
-    padding: 8px 12px;
-    font-size: 0.8rem;
-    white-space: nowrap;
+    min-height: 44px;
+    min-width: 0;
+    padding: 8px 6px;
+    font-size: 0.78rem;
+    line-height: 1.25;
+    white-space: normal;
   }
 
   select.input-modern {

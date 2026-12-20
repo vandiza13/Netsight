@@ -1599,19 +1599,17 @@ onUnmounted(() => {
     gap: 10px;
   }
   .filter-tabs {
-    display: flex;
-    overflow-x: auto;
-    gap: 6px;
-    padding-bottom: 2px;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-  .filter-tabs::-webkit-scrollbar {
-    display: none;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 4px;
   }
   .filter-tab {
-    flex-shrink: 0;
-    min-height: 38px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 6px;
+    line-height: 1.25;
+    white-space: normal;
   }
   .proto-selector,
   .form-grid {

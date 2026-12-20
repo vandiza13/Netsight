@@ -2432,22 +2432,17 @@ onUnmounted(() => {
     word-break: break-word;
   }
   .header-action-buttons {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    padding-bottom: 4px;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-  .header-action-buttons::-webkit-scrollbar {
-    display: none;
+    width: 100%;
   }
   .header-action-buttons .btn {
-    flex-shrink: 0;
-    min-height: 42px;
-    padding: 8px 12px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 10px;
     font-size: 0.8rem;
+    justify-content: center;
   }
   .alert-box {
     flex-direction: column;
@@ -2463,26 +2458,21 @@ onUnmounted(() => {
     flex: 1;
     min-height: 40px;
   }
-  /* Horizontal snap strip for 7 KPI filters so device cards sit above the fold */
+  /* KPI filters reflow into two columns so every status is visible
+     without horizontal scrolling on a phone. */
   .analytics-grid {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     padding-top: 10px;
-    padding-bottom: 6px;
     margin-top: -6px;
-    scroll-snap-type: x proximity;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-  .analytics-grid::-webkit-scrollbar {
-    display: none;
   }
   .analytics-grid .stat-card {
-    flex: 0 0 148px;
-    scroll-snap-align: start;
+    min-width: 0;
     padding: 12px 10px;
+  }
+  .analytics-grid .stat-card:last-child {
+    grid-column: span 2;
   }
   .filter-bar-card {
     flex-direction: column;

@@ -166,6 +166,8 @@ const getChartOptions = (range) => {
         borderColor: 'rgba(51, 65, 85, 0.5)',
         borderWidth: 1,
         padding: 10,
+        caretPadding: 10,
+        displayColors: true,
         callbacks: {
           label: function(context) {
             return `${context.dataset.label}: ${formatSpeed(context.raw)}`;
@@ -573,7 +575,7 @@ onUnmounted(() => {
 
 .charts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr));
   gap: 1.25rem;
 }
 
@@ -761,14 +763,49 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
+  .global-traffic-dashboard {
+    padding: 14px 12px;
+    min-width: 0;
+  }
+
+  .header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .title {
+    font-size: 1.05rem;
+    line-height: 1.3;
+  }
+
+  .subtitle {
+    font-size: 0.8rem;
+    line-height: 1.45;
+  }
+
+  .time-range-selector {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .range-btn {
+    min-height: 44px;
+    padding: 8px 4px;
+    white-space: nowrap;
+  }
+
   .charts-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 
   .chart-card {
     padding: 14px 12px;
     gap: 12px;
+    min-width: 0;
   }
 
   .chart-header {
@@ -805,6 +842,12 @@ onUnmounted(() => {
 
   .chart-body {
     height: 185px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chart-body :deep(canvas) {
+    max-width: 100%;
   }
 
   .historical-stats {

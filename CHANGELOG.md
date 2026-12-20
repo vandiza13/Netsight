@@ -9,6 +9,14 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.9.3] - 2026-12-20
+
+### Perbaikan Tampilan Mobile & Satu Pola Menu Ponsel
+- **[FIXED]** Kartu Traffic Monitoring di dashboard tidak lagi terpotong di ponsel: padding kartu diperkecil, judul dan pilihan rentang waktu (Live sampai 30D) tersusun grid 4 kolom dengan target sentuh 44px, grid grafik memakai `minmax(min(350px, 100%), 1fr)` dan `min-width: 0` sehingga panel RX/TX, tooltip grafik, dan strip MAX/MIN/AVG/P95/VOLUME tetap utuh di dalam viewport pada lebar 360, 390, dan 430px tanpa gulir mendatar halaman.
+- **[FIXED]** Menu ganda di ponsel dihilangkan: hamburger kiri atas disembunyikan pada lebar ponsel karena tab Menu pada navigasi bawah membuka drawer yang sama dengan seluruh rute penting (Dashboard, Network Topology, Edge Routers, VPN Tunnels, OLT Infrastructure, ACS Devices, Traffic Inspector, Staff & Roles, Audit & Security). Desktop tetap memakai sidebar. Label drawer kini rata kiri.
+- **[FIXED]** Strip statistik ACS (7 kartu KPI) dan tombol aksi header ACS tersusun grid dua kolom di ponsel, tab OLT (Master OLT, Redaman ONU, OID Debugger) dan tab filter VPN tersusun grid tiga kolom, sehingga tidak ada teks terpotong atau strip geser mendatar yang menyembunyikan isi.
+- **[CHANGED]** Menyinkronkan `VERSION` dan default `APP_VERSION` di `deploy/env.defaults` ke `1.9.3`. Rilis ini juga membawa optimasi UI/UX Android lintas halaman dan modal dari commit sebelumnya yang belum terbit.
+
 ## [1.9.2] - 2026-12-19
 
 ### Perbaikan Hasil Rehearsal VPS B (Mode `vps-vpn` & Bundle Offline)
