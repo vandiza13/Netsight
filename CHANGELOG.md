@@ -9,6 +9,12 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.9.4] - 2026-12-20
+
+### Perbaikan Rate Limit Demo di Belakang Proxy
+- **[FIXED]** Caddy web kini mempercayai `X-Forwarded-For` dari reverse proxy privat (`trusted_proxies static private_ranges`), sehingga Laravel melihat IP pengunjung asli saat instance berada di belakang proxy TLS atau gateway. Sebelumnya semua pengunjung tercatat sebagai IP container web dan berbagi satu bucket limit klaim demo 5 kali per 24 jam serta limit percobaan login, sehingga demo bisa kena limit untuk semua orang. Klien publik langsung tetap tidak dipercaya, jadi header palsu dari internet diabaikan.
+- **[CHANGED]** Menyinkronkan `VERSION` dan default `APP_VERSION` di `deploy/env.defaults` ke `1.9.4`.
+
 ## [1.9.3] - 2026-12-20
 
 ### Perbaikan Tampilan Mobile & Satu Pola Menu Ponsel

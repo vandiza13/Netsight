@@ -1,5 +1,15 @@
 {
     admin off
+
+    # Saat web berada di belakang reverse proxy privat (mis. proxy TLS demo
+    # atau gateway cloud hosted), percayai X-Forwarded-For dari proxy itu
+    # supaya Laravel melihat IP pengunjung asli. Tanpa ini semua pengunjung
+    # berbagi satu bucket rate limit demo dan login atas nama IP container web.
+    # Klien publik langsung tidak dipercaya, jadi X-Forwarded-For palsu dari
+    # internet tetap diabaikan.
+    servers {
+        trusted_proxies static private_ranges
+    }
 }
 
 :80 {
