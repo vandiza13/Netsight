@@ -53,6 +53,7 @@ env:
   APP_IMAGE_NAME: ghcr.io/vandiza13/netsight-app
   WEB_IMAGE_NAME: ghcr.io/vandiza13/netsight-web
   VPN_IMAGE_NAME: ghcr.io/vandiza13/netsight-vpn
+  GENIEACS_IMAGE: drumsergio/genieacs:1.2.16.10@sha256:6f5eb1cce0cd5ac7d23332a5a1becd417004b4dcb87eac8e5d03024711f83671
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -298,6 +299,13 @@ jobs:
             postgres:17-alpine
           docker run -d --name smoke-redis --network netsight-smoke --network-alias redis \
             redis:7.4-alpine redis-server --requirepass "$REDIS_PASS"
+          docker run -d --name smoke-mongo --network netsight-smoke --network-alias mongodb \
+            mongo:6 --wiredTigerCacheSizeGB 0.25
+          docker run -d --name smoke-genieacs --network netsight-smoke --network-alias genieacs \
+            -e GENIEACS_MONGODB_CONNECTION_URL=mongodb://mongodb:27017/genieacs \
+            -e GENIEACS_EXT_DIR=/opt/genieacs/ext \
+            -e GENIEACS_UI_JWT_SECRET=smoke-only-secret \
+            "$GENIEACS_IMAGE"
 
           for i in $(seq 1 20); do
             docker exec smoke-db pg_isready -U netsight >/dev/null 2>&1 && break
@@ -360,13 +368,26 @@ jobs:
           echo "/api/system/version HTTP status (unauth, no Accept header): $VER_CODE"
           test "$VER_CODE" = "401" || test "$VER_CODE" = "403"
 
+          for i in $(seq 1 30); do
+            if docker exec smoke-app php -r '$c=stream_context_create(["http"=>["timeout"=>3]]); $n=@file_get_contents("http://genieacs:7557/devices/?projection=_id",false,$c); $w=@fsockopen("genieacs",7547,$e,$m,3); $f=@fsockopen("genieacs",7567,$e2,$m2,3); exit($n!==false && $w && $f ? 0 : 1);'; then
+              break
+            fi
+            if [ "$i" = "30" ]; then
+              echo "GenieACS smoke check failed"
+              docker logs smoke-genieacs --tail 80
+              exit 1
+            fi
+            sleep 2
+          done
+          docker exec smoke-genieacs sh -c 'grep -q "\"version\": \"1.2.16\"" /opt/genieacs/package.json'
+          echo "GenieACS 1.2.16 CWMP, NBI, dan file server smoke checks PASSED."
           echo "All smoke checks PASSED."
 
       - name: Cleanup Disposable Smoke Stack
         if: always()
         run: |
           docker logs smoke-app --tail 40 2>/dev/null || true
-          docker rm -f smoke-web smoke-app smoke-redis smoke-db >/dev/null 2>&1 || true
+          docker rm -f smoke-web smoke-app smoke-redis smoke-db smoke-genieacs smoke-mongo >/dev/null 2>&1 || true
           docker network rm netsight-smoke >/dev/null 2>&1 || true
 
   # ---------------------------------------------------------------------------
@@ -420,6 +441,7 @@ jobs:
           docker pull "$APP_SRC"
           docker pull "$WEB_SRC"
           docker pull "$VPN_SRC"
+          docker pull "$GENIEACS_IMAGE"
           docker tag "$APP_SRC" "${{ env.APP_IMAGE_NAME }}:${APP_VER}"
           docker tag "$WEB_SRC" "${{ env.WEB_IMAGE_NAME }}:${APP_VER}"
           docker tag "$VPN_SRC" "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}"
@@ -429,6 +451,7 @@ jobs:
             "${{ env.APP_IMAGE_NAME }}:${APP_VER}" \
             "${{ env.WEB_IMAGE_NAME }}:${APP_VER}" \
             "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}" \
+            "drumsergio/genieacs:1.2.16.10" \
             | zstd -T0 -6 -o "$BUNDLE_FILE"
           ls -lh "$BUNDLE_FILE"
 
@@ -466,6 +489,7 @@ jobs:
             --app-image "${{ env.APP_IMAGE_NAME }}:${APP_VER}@${{ needs.build.outputs.app_digest }}" \
             --web-image "${{ env.WEB_IMAGE_NAME }}:${APP_VER}@${{ needs.build.outputs.web_digest }}" \
             --vpn-image "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}@${{ needs.build.outputs.vpn_digest }}" \
+            --genieacs-image "$GENIEACS_IMAGE" \
             $BUNDLE_ARGS \
             --output dist/release-manifest.json \
             --checksums-output dist/SHA256SUMS
@@ -505,13 +529,13 @@ jobs:
           files: dist/*
 
   # ---------------------------------------------------------------------------
-  # 4. Deploy Mode 1: Demo (VPS A) — only recreates app + web, never db/redis
+  # 4. Deploy Mode 1: Legacy demo (VPS A) — manual only, demo resmi ex-server-01 memakai netsight-ctl
   # ---------------------------------------------------------------------------
   deploy-demo:
     name: Deploy to VPS A (Demo)
     runs-on: ubuntu-latest
     needs: [build, smoke-test, promote-and-release]
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'demo')
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'demo'
     steps:
       - name: Pull Immutable Images & Update Demo App/Web
         uses: appleboy/ssh-action@v1.2.5

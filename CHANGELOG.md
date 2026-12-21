@@ -9,6 +9,14 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.9.5] - 2026-12-21
+
+### Upgrade Keamanan GenieACS
+- **[SECURITY]** Menaikkan GenieACS dari 1.2.9 ke 1.2.16 lewat image `drumsergio/genieacs:1.2.16.10` yang dipin dengan digest. Versi ini memuat perbaikan keamanan GenieACS 1.2.15 untuk RCE kritis endpoint ping dan perbaikan regresi UI 1.2.16. NBI, file server, database, Redis, dan MongoDB tetap hanya di jaringan Docker internal, CWMP tetap satu satunya jalur ACS yang diteruskan ke ONT.
+- **[FIXED]** `netsight-ctl update` kini menarik dan mengganti container GenieACS dari image manifest, memeriksa kesehatan CWMP dan NBI, serta mengembalikan GenieACS sebelumnya saat rollback atau update gagal. Bundle offline kini menyertakan image GenieACS.
+- **[FIXED]** Port file server GenieACS yang diekspos internal dikoreksi dari 7548 ke 7567 sesuai image GenieACS.
+- **[CHANGED]** Menyinkronkan `VERSION` dan default `APP_VERSION` ke `1.9.5`. Push `main` tidak lagi mendeploy otomatis ke stack demo lama manual, demo resmi diperbarui lewat `netsight-ctl`.
+
 ## [1.9.4] - 2026-12-20
 
 ### Perbaikan Rate Limit Demo di Belakang Proxy

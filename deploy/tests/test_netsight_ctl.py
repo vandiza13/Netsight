@@ -114,6 +114,7 @@ class NetsightCtlUnitTests(unittest.TestCase):
         self.assertEqual(parsed["APP_IMAGE"], "reg/app:1.10.0")
         self.assertEqual(parsed["WEB_IMAGE"], "reg/web:1.10.0")
         self.assertEqual(parsed["VPN_IMAGE"], "reg/vpn:1.0.0")
+        self.assertEqual(parsed["GENIEACS_IMAGE"], ctl.DEFAULT_GENIEACS_IMAGE)
 
     def test_prune_old_backups_keeps_newest_n(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -174,6 +175,7 @@ class NetsightCtlUnitTests(unittest.TestCase):
             "app": "ghcr.io/vandiza13/netsight-app:1.9.2@sha256:abcdef",
             "web": "ghcr.io/vandiza13/netsight-web:1.9.2@sha256:123456",
             "vpn": "ghcr.io/vandiza13/netsight-vpn:1.0.0",
+            "genieacs": ctl.DEFAULT_GENIEACS_IMAGE,
         }
         self.assertEqual(ctl.strip_image_digest(raw["app"]), "ghcr.io/vandiza13/netsight-app:1.9.2")
         online = ctl.normalize_images_for_source(raw, offline=False)
@@ -182,6 +184,27 @@ class NetsightCtlUnitTests(unittest.TestCase):
         self.assertEqual(offline["app"], "ghcr.io/vandiza13/netsight-app:1.9.2")
         self.assertEqual(offline["web"], "ghcr.io/vandiza13/netsight-web:1.9.2")
         self.assertEqual(offline["vpn"], "ghcr.io/vandiza13/netsight-vpn:1.0.0")
+        self.assertEqual(offline["genieacs"], "drumsergio/genieacs:1.2.16.10")
+
+    def test_manifest_images_falls_back_to_pinned_genieacs(self):
+        images = ctl.manifest_images({"images": {"app": "reg/app:1", "web": "reg/web:1", "vpn": "reg/vpn:1"}})
+        self.assertEqual(images["genieacs"], ctl.DEFAULT_GENIEACS_IMAGE)
+        images = ctl.manifest_images(
+            {
+                "images": {"app": "reg/app:1", "web": "reg/web:1", "vpn": "reg/vpn:1"},
+                "infrastructure": {"genieacs": "drumsergio/genieacs:1.2.16.10"},
+            }
+        )
+        self.assertEqual(images["genieacs"], "drumsergio/genieacs:1.2.16.10")
+
+    def test_compose_keeps_genieacs_admin_ports_internal(self):
+        compose = (SCRIPT_PATH.parent.parent / "compose.base.yml").read_text(encoding="utf-8")
+        genieacs = compose.split("\n  genieacs:\n", 1)[1].split("\n  vpn:\n", 1)[0]
+        self.assertIn("drumsergio/genieacs:1.2.16.10@sha256:", genieacs)
+        self.assertIn('- "7547"', genieacs)
+        self.assertIn('- "7557"', genieacs)
+        self.assertIn('- "7567"', genieacs)
+        self.assertNotIn("ports:", genieacs)
 
 
 if __name__ == "__main__":

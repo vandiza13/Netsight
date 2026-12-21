@@ -37,6 +37,7 @@ DEFAULT_INSTALL_DIR = Path("/opt/netsight")
 DEFAULT_CENTRAL_URL = "https://central.vandiza.com"
 DEFAULT_MIN_DISK_BYTES = 3 * 1024 * 1024 * 1024  # 3 GiB
 SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+][A-Za-z0-9.\-]+)?$")
+DEFAULT_GENIEACS_IMAGE = "drumsergio/genieacs:1.2.16.10@sha256:6f5eb1cce0cd5ac7d23332a5a1becd417004b4dcb87eac8e5d03024711f83671"
 
 
 # =============================================================================
@@ -161,6 +162,7 @@ def format_env_images(
     vpn_image: str,
     app_version: str,
     vpn_version: str,
+    genieacs_image: str = DEFAULT_GENIEACS_IMAGE,
 ) -> str:
     return "\n".join(
         [
@@ -170,6 +172,7 @@ def format_env_images(
             f"APP_IMAGE={app_image}",
             f"WEB_IMAGE={web_image}",
             f"VPN_IMAGE={vpn_image}",
+            f"GENIEACS_IMAGE={genieacs_image}",
             "",
         ]
     )
@@ -221,6 +224,14 @@ def validate_manifest_schema(data: dict) -> List[str]:
     elif "images" in data:
         errors.append("Field images harus berupa objek.")
     return errors
+
+
+def manifest_images(manifest: dict) -> Dict[str, str]:
+    images = dict(manifest.get("images") or {})
+    if not images.get("genieacs"):
+        infrastructure = manifest.get("infrastructure") or {}
+        images["genieacs"] = str(infrastructure.get("genieacs") or DEFAULT_GENIEACS_IMAGE)
+    return {key: str(value) for key, value in images.items()}
 
 
 def prune_old_backups(backup_dir: Path, keep: int) -> List[Path]:
@@ -478,8 +489,8 @@ def pull_or_load_images(manifest: dict, bundle_path: Optional[Path], include_vpn
         load_offline_bundle(bundle_path, expected)
         return
 
-    images = manifest["images"]
-    to_pull = [images["app"], images["web"]]
+    images = manifest_images(manifest)
+    to_pull = [images["app"], images["web"], images["genieacs"]]
     if include_vpn:
         to_pull.append(images["vpn"])
     for ref in to_pull:
@@ -656,8 +667,28 @@ def wait_for_health(install_dir: Path, timeout_seconds: int = 60) -> Tuple[bool,
                     capture=True,
                 )
                 if sup.returncode == 0:
-                    return True, "healthy"
-                last_reason = "supervisorctl melaporkan ada proses berhenti"
+                    acs = run_cmd(
+                        compose
+                        + [
+                            "exec",
+                            "-T",
+                            "app",
+                            "php",
+                            "-r",
+                            "$ctx=stream_context_create(['http'=>['timeout'=>3]]);"
+                            "$nbi=@file_get_contents('http://genieacs:7557/devices/?projection=_id',false,$ctx);"
+                            "$cwmp=@fsockopen('genieacs',7547,$errno,$errstr,3);"
+                            "$fs=@fsockopen('genieacs',7567,$errno2,$errstr2,3);"
+                            "exit($nbi!==false && $cwmp && $fs ? 0 : 1);",
+                        ],
+                        check=False,
+                        capture=True,
+                    )
+                    if acs.returncode == 0:
+                        return True, "healthy"
+                    last_reason = "GenieACS CWMP, NBI, atau file server belum sehat"
+                else:
+                    last_reason = "supervisorctl melaporkan ada proses berhenti"
             else:
                 last_reason = "koneksi DB / migrate:status gagal"
         time.sleep(3)
@@ -807,7 +838,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             pull_or_load_images(manifest, Path(args.bundle) if args.bundle else None, vpn_enabled)
             # Offline `.tar.zst` bundles are saved by tag (without RepoDigests), so use tag-only refs
             # when --bundle is provided to prevent docker compose from attempting a GHCR pull.
-            images = normalize_images_for_source(manifest["images"], offline=bool(args.bundle))
+            images = normalize_images_for_source(manifest_images(manifest), offline=bool(args.bundle))
         else:
             reg = (args.registry or "ghcr.io/vandiza13").rstrip("/")
             app_ver = (args.version or "1.9.0").lstrip("v")
@@ -816,15 +847,16 @@ def cmd_install(args: argparse.Namespace) -> int:
                 "app": f"{reg}/netsight-app:{app_ver}",
                 "web": f"{reg}/netsight-web:{app_ver}",
                 "vpn": f"{reg}/netsight-vpn:{vpn_ver}",
+                "genieacs": DEFAULT_GENIEACS_IMAGE,
             }
             if args.bundle:
                 load_offline_bundle(Path(args.bundle))
             else:
-                for ref in ([images["app"], images["web"]] + ([images["vpn"]] if vpn_enabled else [])):
+                for ref in ([images["app"], images["web"], images["genieacs"]] + ([images["vpn"]] if vpn_enabled else [])):
                     run_cmd(["docker", "pull", ref])
 
         (install_dir / ".env.images").write_text(
-            format_env_images(images["app"], images["web"], images["vpn"], app_ver, vpn_ver),
+            format_env_images(images["app"], images["web"], images["vpn"], app_ver, vpn_ver, images["genieacs"]),
             encoding="utf-8",
         )
         (install_dir / ".current_version").write_text(app_ver + "\n", encoding="utf-8")
@@ -905,11 +937,12 @@ def cmd_update(args: argparse.Namespace) -> int:
 
         vpn_enabled = is_vpn_enabled(install_dir)
         update_vpn = vpn_enabled and (bool(manifest.get("requires_vpn_restart")) or bool(args.update_vpn))
-        images = normalize_images_for_source(manifest["images"], offline=bool(args.bundle))
+        images = normalize_images_for_source(manifest_images(manifest), offline=bool(args.bundle))
 
         print(f"Rencana update: v{current} -> v{target}")
         print(f"  app image : {images['app']}")
         print(f"  web image : {images['web']}")
+        print(f"  ACS image : {images['genieacs']}")
         print(f"  vpn update: {'YA (restart vpn)' if update_vpn else 'Tidak (tunnel VPN tetap hidup)'}")
         print(f"  setup-acs : {'YA' if manifest.get('requires_acs_setup') else 'Tidak'}")
 
@@ -965,6 +998,16 @@ def cmd_update(args: argparse.Namespace) -> int:
         prev_env_images_path = install_dir / ".env.images.previous"
         if env_images_path.is_file():
             shutil.copy2(env_images_path, prev_env_images_path)
+            previous_images = load_env_images(install_dir)
+            if not previous_images.get("GENIEACS_IMAGE"):
+                previous_genieacs = load_env(install_dir).get(
+                    "GENIEACS_IMAGE", "drumsergio/genieacs:1.2.9"
+                )
+                prev_text = prev_env_images_path.read_text(encoding="utf-8")
+                prev_env_images_path.write_text(
+                    set_env_value(prev_text, "GENIEACS_IMAGE", previous_genieacs),
+                    encoding="utf-8",
+                )
 
         prev_vpn_img = load_env_images(install_dir).get("VPN_IMAGE", images["vpn"])
         prev_vpn_ver = load_env_images(install_dir).get("VPN_VERSION", str(manifest["vpn_version"]).lstrip("v"))
@@ -972,7 +1015,7 @@ def cmd_update(args: argparse.Namespace) -> int:
         new_vpn_ver = str(manifest["vpn_version"]).lstrip("v") if update_vpn else prev_vpn_ver
 
         env_images_path.write_text(
-            format_env_images(images["app"], images["web"], new_vpn_img, target, new_vpn_ver),
+            format_env_images(images["app"], images["web"], new_vpn_img, target, new_vpn_ver, images["genieacs"]),
             encoding="utf-8",
         )
 
@@ -983,8 +1026,8 @@ def cmd_update(args: argparse.Namespace) -> int:
             print("Menjalankan migrasi database (expand-and-contract)...")
             run_cmd(compose + ["run", "--rm", "--no-deps", "app", "php", "artisan", "migrate", "--force"])
 
-            # 6. Switch ONLY app + web (plus vpn if explicitly flagged)
-            services = ["app", "web"] + (["vpn"] if update_vpn else [])
+            # 6. Switch app + web + GenieACS (plus vpn if explicitly flagged)
+            services = ["app", "web", "genieacs"] + (["vpn"] if update_vpn else [])
             print(f"Mengalihkan service: {', '.join(services)} ...")
             pull_flags = ["--pull", "never"] if args.bundle else []
             run_cmd(compose + ["up", "-d", "--no-build"] + pull_flags + services)
@@ -1017,7 +1060,7 @@ def cmd_update(args: argparse.Namespace) -> int:
             if prev_env_images_path.is_file():
                 print("→ Melakukan AUTO-ROLLBACK ke versi sebelumnya...")
                 shutil.copy2(prev_env_images_path, env_images_path)
-                rollback_services = ["app", "web"] + (["vpn"] if update_vpn else [])
+                rollback_services = ["app", "web", "genieacs"] + (["vpn"] if update_vpn else [])
                 run_cmd(compose + ["up", "-d", "--no-build"] + rollback_services, check=False)
                 run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "config:cache"], check=False)
                 run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "route:cache"], check=False)
@@ -1057,7 +1100,7 @@ def cmd_rollback(args: argparse.Namespace) -> int:
 
         shutil.copy2(prev_env, curr_env)
         compose = build_compose_base_cmd(install_dir, is_vpn_enabled(install_dir))
-        run_cmd(compose + ["up", "-d", "--no-build", "app", "web"])
+        run_cmd(compose + ["up", "-d", "--no-build", "app", "web", "genieacs"])
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "config:cache"], check=False)
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "route:cache"], check=False)
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "queue:restart"], check=False)
@@ -1133,6 +1176,10 @@ def cmd_status(args: argparse.Namespace) -> int:
     if prev.is_file():
         print(f"Previous version: v{prev.read_text(encoding='utf-8').strip()}")
     print(f"VPN enabled     : {is_vpn_enabled(install_dir)}")
+    genieacs_image = load_env_images(install_dir).get("GENIEACS_IMAGE") or load_env(install_dir).get(
+        "GENIEACS_IMAGE", DEFAULT_GENIEACS_IMAGE
+    )
+    print(f"GenieACS image  : {genieacs_image}")
     if (install_dir / "compose.base.yml").is_file():
         compose = build_compose_base_cmd(install_dir, is_vpn_enabled(install_dir))
         run_cmd(compose + ["ps"], check=False)
@@ -1168,7 +1215,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if (install_dir / "compose.base.yml").is_file() and shutil.which("docker"):
         healthy, reason = wait_for_health(install_dir, timeout_seconds=5)
         if healthy:
-            print("✓ Healthcheck /up + DB + supervisorctl OK.")
+            print("✓ Healthcheck /up + DB + supervisorctl + GenieACS OK.")
         else:
             print(f"! Healthcheck belum sehat: {reason}")
 

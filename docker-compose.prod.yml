@@ -104,14 +104,14 @@ services:
           memory: 256M
 
   genieacs:
-    image: drumsergio/genieacs:1.2.9
+    image: drumsergio/genieacs:1.2.16.10@sha256:6f5eb1cce0cd5ac7d23332a5a1becd417004b4dcb87eac8e5d03024711f83671
     restart: always
     depends_on:
       - mongodb
     expose:
       - "7547"
       - "7557"
-      - "7548"
+      - "7567"
     environment:
       - GENIEACS_MONGODB_CONNECTION_URL=mongodb://mongodb:27017/genieacs
       - GENIEACS_EXT_DIR=/opt/genieacs/ext

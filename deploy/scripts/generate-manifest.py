@@ -42,12 +42,13 @@ def build_manifest(args: argparse.Namespace) -> dict:
             "app": args.app_image,
             "web": args.web_image,
             "vpn": args.vpn_image,
+            "genieacs": args.genieacs_image,
         },
         "infrastructure": {
             "postgres": "postgres:17-alpine",
             "redis": "redis:7.4-alpine",
             "mongodb": "mongo:6",
-            "genieacs": "drumsergio/genieacs:1.2.9",
+            "genieacs": args.genieacs_image,
         },
         "changelog_url": args.changelog_url
         or f"https://github.com/vandiza13/Netsight/releases/tag/v{args.version.lstrip('v')}",
@@ -82,6 +83,7 @@ def main() -> int:
     parser.add_argument("--app-image", required=True)
     parser.add_argument("--web-image", required=True)
     parser.add_argument("--vpn-image", required=True)
+    parser.add_argument("--genieacs-image", default="drumsergio/genieacs:1.2.16.10@sha256:6f5eb1cce0cd5ac7d23332a5a1becd417004b4dcb87eac8e5d03024711f83671")
     parser.add_argument("--offline-bundle", default="")
     parser.add_argument("--offline-bundle-url", default="")
     parser.add_argument("--changelog-url", default="")

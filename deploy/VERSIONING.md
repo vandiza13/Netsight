@@ -42,7 +42,7 @@ NETSIGHT terdiri dari dua repository yang saling berpasangan:
 
 ## 4. Aturan Channel & Tag
 
-- **Push ke `main` (belum di-tag):** otomatis deploy ke **VPS A (Demo)** pada channel **`beta`**.
+- **Push ke `main` (belum di-tag):** build, smoke test, dan promosi channel **`beta`**, tanpa deploy otomatis ke stack manual lama. Demo resmi `demo.netsight.xyz` di ex-server-01 diperbarui lewat `netsight-ctl update` dengan manifest dan bundle rilis.
 - **Tag `vX.Y.Z-rc.N` (opsional):** pre-release untuk pengujian besar sebelum rilis stabil.
 - **Tag `vX.Y.Z`:** otomatis lolos smoke test → promosi ke **`stable`**, `:X.Y.Z`, dan `:latest` → membuat `netsight-bundle-X.Y.Z.tar.zst`, `release-manifest.json`, `SHA256SUMS`, serta operator toolkit di GitHub Releases.
 
