@@ -445,14 +445,17 @@ jobs:
           docker tag "$APP_SRC" "${{ env.APP_IMAGE_NAME }}:${APP_VER}"
           docker tag "$WEB_SRC" "${{ env.WEB_IMAGE_NAME }}:${APP_VER}"
           docker tag "$VPN_SRC" "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}"
+          docker tag "$GENIEACS_IMAGE" "drumsergio/genieacs:1.2.16.10"
 
           BUNDLE_FILE="dist/netsight-bundle-${APP_VER}.tar.zst"
+          set -o pipefail
           docker save \
             "${{ env.APP_IMAGE_NAME }}:${APP_VER}" \
             "${{ env.WEB_IMAGE_NAME }}:${APP_VER}" \
             "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}" \
             "drumsergio/genieacs:1.2.16.10" \
             | zstd -T0 -6 -o "$BUNDLE_FILE"
+          test "$(stat -c%s "$BUNDLE_FILE")" -gt 10485760
           ls -lh "$BUNDLE_FILE"
 
       - name: Package Operator Toolkit (netsight-ctl + Compose + Installer)

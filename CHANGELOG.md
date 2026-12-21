@@ -9,6 +9,12 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.9.6] - 2026-12-21
+
+### Perbaikan Bundle Offline
+- **[FIXED]** Bundle offline v1.9.5 terbit hanya 13 byte karena image GenieACS hasil pull digest belum diberi tag lokal sebelum `docker save`, dan kegagalan pipeline tertutup zstd. Workflow kini memberi tag `drumsergio/genieacs:1.2.16.10`, memakai `pipefail`, dan menolak bundle di bawah 10 MiB. Isi produk sama dengan v1.9.5, GenieACS tetap 1.2.16.
+- **[CHANGED]** Menyinkronkan `VERSION` dan default `APP_VERSION` ke `1.9.6`.
+
 ## [1.9.5] - 2026-12-21
 
 ### Upgrade Keamanan GenieACS
