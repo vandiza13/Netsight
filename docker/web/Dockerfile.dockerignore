@@ -5,3 +5,4 @@
 public/hot
 public/storage
 public/test_snmp.php
+!docker/web/entrypoint.sh
