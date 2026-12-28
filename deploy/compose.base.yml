@@ -55,6 +55,8 @@ services:
     environment:
       - PHP_UPSTREAM=app:9000
       - GENIEACS_CWMP_UPSTREAM=genieacs:7547
+      - NETSIGHT_DOMAIN=${NETSIGHT_DOMAIN:-}
+      - NETSIGHT_ACME_EMAIL=${NETSIGHT_ACME_EMAIL:-}
     volumes:
       - caddy_data:/data
       - caddy_config:/config

@@ -442,6 +442,10 @@ jobs:
           docker pull "$WEB_SRC"
           docker pull "$VPN_SRC"
           docker pull "$GENIEACS_IMAGE"
+          docker pull postgres:17-alpine
+          docker pull redis:7.4-alpine
+          docker pull mongo:6
+          docker pull alpine:3.20
           docker tag "$APP_SRC" "${{ env.APP_IMAGE_NAME }}:${APP_VER}"
           docker tag "$WEB_SRC" "${{ env.WEB_IMAGE_NAME }}:${APP_VER}"
           docker tag "$VPN_SRC" "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}"
@@ -454,6 +458,10 @@ jobs:
             "${{ env.WEB_IMAGE_NAME }}:${APP_VER}" \
             "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}" \
             "drumsergio/genieacs:1.2.16.10" \
+            postgres:17-alpine \
+            redis:7.4-alpine \
+            mongo:6 \
+            alpine:3.20 \
             | zstd -T0 -6 -o "$BUNDLE_FILE"
           test "$(stat -c%s "$BUNDLE_FILE")" -gt 10485760
           ls -lh "$BUNDLE_FILE"
@@ -495,7 +503,13 @@ jobs:
             --genieacs-image "$GENIEACS_IMAGE" \
             $BUNDLE_ARGS \
             --output dist/release-manifest.json \
-            --checksums-output dist/SHA256SUMS
+            --checksums-output dist/SHA256SUMS \
+            --checksum-file dist/netsight-ctl \
+            --checksum-file dist/compose.base.yml \
+            --checksum-file dist/env.defaults \
+            --checksum-file dist/compose.override.example.yml \
+            --checksum-file dist/mongo-init.js \
+            --checksum-file dist/install.sh
 
           cat dist/release-manifest.json
           cat dist/SHA256SUMS

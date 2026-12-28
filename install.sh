@@ -63,6 +63,12 @@ copy_or_fetch() {
   fi
 }
 
+# Bila paket rilis menyertakan SHA256SUMS, verifikasi semua toolkit lokal sebelum dieksekusi.
+if [ -f "${SCRIPT_DIR}/SHA256SUMS" ]; then
+  echo "[0/3] Memverifikasi SHA256 toolkit..."
+  (cd "$SCRIPT_DIR" && sha256sum -c SHA256SUMS)
+fi
+
 echo "[1/3] Menyiapkan netsight-ctl & template Compose..."
 copy_or_fetch "${SCRIPT_DIR}/deploy/scripts/netsight-ctl" "${SCRIPT_DIR}/netsight-ctl" "netsight-ctl" "${INSTALL_DIR}/scripts/netsight-ctl"
 copy_or_fetch "${SCRIPT_DIR}/deploy/compose.base.yml" "${SCRIPT_DIR}/compose.base.yml" "compose.base.yml" "${INSTALL_DIR}/compose.base.yml"

@@ -215,7 +215,15 @@ return [
     'license' => [
         'key' => env('LICENSE_KEY', ''),
         'central_url' => env('NETSIGHT_CENTRAL_URL', 'https://central.vandiza.com'),
-        'public_key' => env('NETSIGHT_PUBLIC_KEY', ''),
+        'public_key' => env('NETSIGHT_PUBLIC_KEY') ?: "-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuxNZMVSnTA6PpRJOJSMl
+n9T6ivjhi6uJkyQKrmhxukTqEITHzu0YH2uo3kANk+CnPcfbd+mPAfU7wY1Dq21m
+QRtEkfE586Wl8KEL1axz0XrPcJGTiRdC7Vopx42GBxHQxJDAYEu0zORU2zMoDjXT
+SHHeJGXU96pst8aKbCq6EAyLSavMqMkqzZHV08uY05mGzrwkztEXpfqcuGgGD+/y
+1NF69d4xfLFcps24RmowZgszrhMhBMEQPB/xb80t93Hy9edwZ+rcSpny+9cRPCcv
+saQ/OivGOzQoZQBnZPeBMg7r1IOVMYDWT9JAH8nTM4qw8L1dviQouAd8hSdrOjum
+xwIDAQAB
+-----END PUBLIC KEY-----",
     ],
 
     /*

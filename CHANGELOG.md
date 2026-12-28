@@ -9,6 +9,15 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.9.7] - 2026-12-28
+
+### Kesiapan Self-Hosted Client
+- **[FIXED]** Public key lisensi resmi kini menjadi trust anchor di aplikasi, env default, install, update, dan restore. Instalasi bersih tidak lagi menolak lisensi valid karena `NETSIGHT_PUBLIC_KEY` kosong, dan env lama kosong disembuhkan saat update.
+- **[ADDED]** Domain panel opsional dengan HTTPS otomatis Caddy melalui `--domain`, preflight arsitektur, RAM, port, dan interface VPN sebelum install.
+- **[FIXED]** Bundle offline menyertakan PostgreSQL, Redis, MongoDB, dan Alpine; checksum bundle wajib dan `SHA256SUMS` mencakup toolkit operator.
+- **[FIXED]** Backup gagal keras bila dump atau volume gagal. Restore memverifikasi checksum, membuat backup pengaman, menolak path arsip tidak aman, serta memulihkan PostgreSQL, MongoDB, config, secrets, dan volume.
+- **[FIXED]** Update menyegarkan compose dan env defaults dari toolkit baru; rollback menukar versi dua arah dan wajib lulus healthcheck.
+
 ## [1.9.6] - 2026-12-21
 
 ### Perbaikan Bundle Offline

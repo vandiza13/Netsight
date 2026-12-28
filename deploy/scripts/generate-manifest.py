@@ -89,6 +89,7 @@ def main() -> int:
     parser.add_argument("--changelog-url", default="")
     parser.add_argument("--output", required=True)
     parser.add_argument("--checksums-output", default="")
+    parser.add_argument("--checksum-file", action="append", default=[])
     args = parser.parse_args()
 
     manifest = build_manifest(args)
@@ -102,6 +103,11 @@ def main() -> int:
         if args.offline_bundle:
             bundle_path = Path(args.offline_bundle)
             lines.append(f"{manifest['offline_bundle']['sha256']}  {bundle_path.name}")
+        for extra in args.checksum_file:
+            extra_path = Path(extra)
+            if not extra_path.is_file():
+                raise FileNotFoundError(f"Checksum file tidak ditemukan: {extra_path}")
+            lines.append(f"{sha256_file(extra_path)}  {extra_path.name}")
         checksum_path = Path(args.checksums_output)
         checksum_path.parent.mkdir(parents=True, exist_ok=True)
         checksum_path.write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -17,9 +17,13 @@ ENV APP_VERSION="${APP_VERSION}" \
     GENIEACS_CWMP_UPSTREAM="genieacs:7547"
 
 COPY Caddyfile /etc/caddy/Caddyfile
+COPY docker/web/entrypoint.sh /usr/local/bin/netsight-web-entrypoint
 COPY public/ /var/www/html/public/
 
 # Normalize line endings & ensure no dev/debug artifacts ever land in web root
 RUN sed -i 's/\r$//' /etc/caddy/Caddyfile \
     && rm -f /var/www/html/public/hot /var/www/html/public/test_snmp.php \
+    && chmod +x /usr/local/bin/netsight-web-entrypoint \
     && chmod -R a+rX /var/www/html/public
+
+ENTRYPOINT ["/usr/local/bin/netsight-web-entrypoint"]

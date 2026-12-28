@@ -206,6 +206,38 @@ class NetsightCtlUnitTests(unittest.TestCase):
         self.assertIn('- "7567"', genieacs)
         self.assertNotIn("ports:", genieacs)
 
+    def test_ensure_license_public_key_fills_empty_and_preserves_rotation(self):
+        filled = ctl.ensure_license_public_key("NETSIGHT_PUBLIC_KEY=\nAPP_ENV=production\n")
+        self.assertEqual(ctl.parse_env_text(filled)["NETSIGHT_PUBLIC_KEY"], ctl.OFFICIAL_LICENSE_PUBLIC_KEY_ENV)
+        rotated = ctl.ensure_license_public_key('NETSIGHT_PUBLIC_KEY="rotated-key"\n')
+        self.assertIn('NETSIGHT_PUBLIC_KEY="rotated-key"', rotated)
+        missing = ctl.ensure_license_public_key("APP_ENV=production\n")
+        self.assertIn("NETSIGHT_PUBLIC_KEY=", missing)
+
+    def test_validate_domain(self):
+        self.assertEqual(ctl.validate_domain("Netsight.Client.ID."), "netsight.client.id")
+        self.assertEqual(ctl.validate_domain(""), "")
+        with self.assertRaises(ValueError):
+            ctl.validate_domain("bad_domain")
+
+    def test_offline_bundle_requires_checksum(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "netsight-bundle-1.9.7.tar.zst"
+            bundle.write_bytes(b"bundle")
+            with self.assertRaises(RuntimeError):
+                ctl.load_offline_bundle(bundle)
+
+    def test_safe_extract_rejects_path_traversal(self):
+        import tarfile
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "bad.tar.gz"
+            payload = Path(tmp) / "payload"
+            payload.write_text("x", encoding="utf-8")
+            with tarfile.open(archive, "w:gz") as tar:
+                tar.add(payload, arcname="../escape")
+            with self.assertRaises(RuntimeError):
+                ctl.safe_extract_tar(archive, Path(tmp) / "out")
+
 
 if __name__ == "__main__":
     unittest.main()

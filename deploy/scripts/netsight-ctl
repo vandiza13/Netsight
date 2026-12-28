@@ -17,6 +17,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -37,6 +38,8 @@ DEFAULT_INSTALL_DIR = Path("/opt/netsight")
 DEFAULT_CENTRAL_URL = "https://central.vandiza.com"
 DEFAULT_MIN_DISK_BYTES = 3 * 1024 * 1024 * 1024  # 3 GiB
 SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+][A-Za-z0-9.\-]+)?$")
+OFFICIAL_LICENSE_PUBLIC_KEY = "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuxNZMVSnTA6PpRJOJSMl\nn9T6ivjhi6uJkyQKrmhxukTqEITHzu0YH2uo3kANk+CnPcfbd+mPAfU7wY1Dq21m\nQRtEkfE586Wl8KEL1axz0XrPcJGTiRdC7Vopx42GBxHQxJDAYEu0zORU2zMoDjXT\nSHHeJGXU96pst8aKbCq6EAyLSavMqMkqzZHV08uY05mGzrwkztEXpfqcuGgGD+/y\n1NF69d4xfLFcps24RmowZgszrhMhBMEQPB/xb80t93Hy9edwZ+rcSpny+9cRPCcv\nsaQ/OivGOzQoZQBnZPeBMg7r1IOVMYDWT9JAH8nTM4qw8L1dviQouAd8hSdrOjum\nxwIDAQAB\n-----END PUBLIC KEY-----"
+OFFICIAL_LICENSE_PUBLIC_KEY_ENV = '"' + OFFICIAL_LICENSE_PUBLIC_KEY.replace("\n", "\\n") + '"'
 DEFAULT_GENIEACS_IMAGE = "drumsergio/genieacs:1.2.16.10@sha256:6f5eb1cce0cd5ac7d23332a5a1becd417004b4dcb87eac8e5d03024711f83671"
 
 
@@ -143,6 +146,67 @@ def merge_env_defaults(existing_text: str, defaults_text: str) -> Tuple[str, Lis
     block = f"\n\n# Added by netsight-ctl on {stamp}\n" + "\n".join(to_append) + "\n"
     merged = (base + block) if base else ("\n".join(to_append) + "\n")
     return merged, added_keys
+
+
+def ensure_license_public_key(text: str) -> str:
+    """Fill missing/empty license trust anchor; preserve an explicitly rotated key."""
+    current = parse_env_text(text).get("NETSIGHT_PUBLIC_KEY", "").strip().strip('"').strip("'")
+    if current:
+        return text
+    return set_env_value(text, "NETSIGHT_PUBLIC_KEY", OFFICIAL_LICENSE_PUBLIC_KEY_ENV)
+
+
+def validate_domain(domain: str) -> str:
+    domain = domain.strip().lower().rstrip(".")
+    if not domain:
+        return ""
+    if len(domain) > 253 or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+", domain):
+        raise ValueError(f"Domain tidak valid: {domain!r}")
+    return domain
+
+
+def port_in_use(port: int, udp: bool = False) -> bool:
+    family = socket.AF_INET
+    kind = socket.SOCK_DGRAM if udp else socket.SOCK_STREAM
+    with socket.socket(family, kind) as sock:
+        if not udp:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("0.0.0.0", port))
+        except OSError:
+            return True
+    return False
+
+
+def install_preflight_issues(env: Dict[str, str], vpn_enabled: bool) -> List[str]:
+    issues: List[str] = []
+    machine = os.uname().machine.lower() if hasattr(os, "uname") else ""
+    if machine and machine not in ("x86_64", "amd64"):
+        issues.append(f"Arsitektur {machine} belum didukung image Netsight; gunakan x86_64.")
+    try:
+        meminfo = Path("/proc/meminfo").read_text(encoding="utf-8")
+        match = re.search(r"^MemTotal:\s+(\d+)\s+kB", meminfo, re.MULTILINE)
+        if match and int(match.group(1)) < 3_500_000:
+            issues.append("RAM total di bawah 3,5 GiB; minimum aman Netsight 4 GB, 8 GB bila dicampur hosting.")
+    except OSError:
+        pass
+    for key, default in (("HTTP_PORT", 80), ("HTTPS_PORT", 443), ("GENIEACS_CWMP_PORT", 9090)):
+        try:
+            port = int(env.get(key) or default)
+        except ValueError:
+            issues.append(f"{key} bukan angka valid.")
+            continue
+        if port_in_use(port):
+            issues.append(f"Port TCP {port} ({key}) sudah dipakai layanan lain.")
+    if vpn_enabled:
+        for iface in ("wg0", "tun0"):
+            if Path("/sys/class/net", iface).exists():
+                issues.append(f"Interface {iface} sudah ada; bentrok dengan VPN bawaan Netsight.")
+        if port_in_use(int(env.get("VPN_WG_PORT") or 51820), udp=True):
+            issues.append("Port UDP WireGuard sudah dipakai layanan lain.")
+        if port_in_use(int(env.get("VPN_OVPN_PORT") or 1194)):
+            issues.append("Port TCP OpenVPN sudah dipakai layanan lain.")
+    return issues
 
 
 def strip_image_digest(ref: str) -> str:
@@ -461,7 +525,9 @@ def load_offline_bundle(bundle_path: Path, expected_sha256: str = "") -> None:
             )
         print(f"✓ SHA256 bundle terverifikasi: {bundle_path.name}")
     else:
-        print(f"! Peringatan: tidak ada checksum SHA256 untuk {bundle_path.name} — lanjut tanpa verifikasi hash.")
+        raise RuntimeError(
+            f"Checksum SHA256 wajib untuk {bundle_path.name}; sertakan SHA256SUMS atau manifest dengan offline_bundle.sha256."
+        )
 
     print(f"Memuat image dari bundle offline: {bundle_path} ...")
     name = bundle_path.name.lower()
@@ -546,7 +612,7 @@ def backup_instance(install_dir: Path, out_dir: Path, keep: int = 14) -> Path:
         if pg_dump.returncode == 0 and pg_dump.stdout:
             (stage / "postgres.dump").write_bytes(pg_dump.stdout)
         else:
-            print("! Peringatan: pg_dump dilewati (container db belum berjalan atau gagal).")
+            raise RuntimeError("Backup gagal: pg_dump PostgreSQL tidak menghasilkan dump.")
 
         # 3. MongoDB (GenieACS) dump
         print("Backup MongoDB (GenieACS)...")
@@ -558,7 +624,7 @@ def backup_instance(install_dir: Path, out_dir: Path, keep: int = 14) -> Path:
         if mongo_dump.returncode == 0 and mongo_dump.stdout:
             (stage / "mongodb.archive.gz").write_bytes(mongo_dump.stdout)
         else:
-            print("! Peringatan: mongodump dilewati (container mongodb belum berjalan atau gagal).")
+            raise RuntimeError("Backup gagal: mongodump GenieACS tidak menghasilkan dump.")
 
         # 4. Persistent volumes (storage_app for license.key, genieacs_ext, vpn_data)
         for logical in ("storage_app", "genieacs_ext", "vpn_data"):
@@ -566,10 +632,10 @@ def backup_instance(install_dir: Path, out_dir: Path, keep: int = 14) -> Path:
                 continue
             vol_name = compose_volume_name(compose, logical)
             if not vol_name:
-                continue
+                raise RuntimeError(f"Backup gagal: nama volume {logical} tidak ditemukan.")
             check_vol = run_cmd(["docker", "volume", "inspect", vol_name], check=False, capture=True)
             if check_vol.returncode != 0:
-                continue
+                raise RuntimeError(f"Backup gagal: volume {logical} ({vol_name}) tidak ditemukan.")
             print(f"Backup volume {logical} ({vol_name})...")
             vol_tar = run_cmd(
                 [
@@ -583,6 +649,8 @@ def backup_instance(install_dir: Path, out_dir: Path, keep: int = 14) -> Path:
             )
             if vol_tar.returncode == 0 and vol_tar.stdout:
                 (stage / f"volume-{logical}.tar.gz").write_bytes(vol_tar.stdout)
+            else:
+                raise RuntimeError(f"Backup gagal: volume {logical} tidak dapat diarsipkan.")
 
         # Metadata
         meta = {
@@ -611,31 +679,91 @@ def backup_instance(install_dir: Path, out_dir: Path, keep: int = 14) -> Path:
     return archive_path
 
 
+def verify_backup_checksum(archive_path: Path) -> None:
+    sha_file = archive_path.with_name(archive_path.name + ".sha256")
+    if not sha_file.is_file():
+        raise RuntimeError(f"File checksum backup tidak ditemukan: {sha_file}")
+    expected = parse_sha256sums(sha_file).get(archive_path.name, "")
+    if not expected or sha256_file(archive_path).lower() != expected.lower():
+        raise RuntimeError("Checksum SHA256 arsip backup tidak cocok; restore dibatalkan.")
+
+
+def safe_extract_tar(archive_path: Path, destination: Path) -> None:
+    destination = destination.resolve()
+    with tarfile.open(archive_path, "r:gz") as tar:
+        for member in tar.getmembers():
+            target = (destination / member.name).resolve()
+            if destination != target and destination not in target.parents:
+                raise RuntimeError(f"Arsip backup berisi path tidak aman: {member.name}")
+            if member.issym() or member.islnk():
+                raise RuntimeError(f"Arsip backup berisi tautan tidak aman: {member.name}")
+        tar.extractall(destination)
+
+
 def restore_database_from_archive(install_dir: Path, archive_path: Path) -> None:
     if not archive_path.is_file():
         raise FileNotFoundError(f"Arsip backup tidak ditemukan: {archive_path}")
+    verify_backup_checksum(archive_path)
     env = load_env(install_dir)
     compose = build_compose_base_cmd(install_dir, is_vpn_enabled(install_dir))
     db_user = env.get("DB_USERNAME", "netsight")
     db_name = env.get("DB_DATABASE", "netsight")
 
     with tempfile.TemporaryDirectory(prefix="netsight-rst-") as tmp:
-        with tarfile.open(archive_path, "r:gz") as tar:
-            tar.extractall(tmp)
-        dump_file = Path(tmp) / "postgres.dump"
-        if dump_file.is_file():
-            print("Merestore database PostgreSQL dari postgres.dump...")
+        stage = Path(tmp)
+        safe_extract_tar(archive_path, stage)
+        required = ["postgres.dump", "mongodb.archive.gz", ".env", "secrets"]
+        missing = [name for name in required if not (stage / name).exists()]
+        if missing:
+            raise RuntimeError("Arsip backup tidak lengkap, hilang: " + ", ".join(missing))
+
+        # Restore config/secrets first so APP_KEY and DB credentials match the dump.
+        for rel in (".env", ".env.images", "compose.override.yml", ".current_version", ".previous_version"):
+            src = stage / rel
+            if src.is_file():
+                shutil.copy2(src, install_dir / rel)
+        env_path = install_dir / ".env"
+        env_path.write_text(ensure_license_public_key(env_path.read_text(encoding="utf-8")), encoding="utf-8")
+        tighten_env_perms(env_path)
+        secrets_src = stage / "secrets"
+        secrets_dst = install_dir / "docker" / "secrets"
+        if secrets_dst.exists():
+            shutil.rmtree(secrets_dst)
+        shutil.copytree(secrets_src, secrets_dst)
+        for secret in secrets_dst.iterdir():
+            if secret.is_file():
+                os.chmod(secret, 0o600)
+
+        compose = build_compose_base_cmd(install_dir, is_vpn_enabled(install_dir))
+        run_cmd(compose + ["up", "-d", "--no-build", "db", "redis", "mongodb"])
+        print("Merestore database PostgreSQL...")
+        run_cmd(
+            compose + ["exec", "-T", "db", "pg_restore", "-U", db_user, "-d", db_name,
+                       "--clean", "--if-exists", "--no-owner"],
+            input_bytes=(stage / "postgres.dump").read_bytes(),
+        )
+        print("Merestore MongoDB GenieACS...")
+        run_cmd(
+            compose + ["exec", "-T", "mongodb", "mongorestore", "--archive", "--gzip", "--drop"],
+            input_bytes=(stage / "mongodb.archive.gz").read_bytes(),
+        )
+        for logical in ("storage_app", "genieacs_ext", "vpn_data"):
+            volume_archive = stage / f"volume-{logical}.tar.gz"
+            if not volume_archive.is_file():
+                if logical == "vpn_data" and not is_vpn_enabled(install_dir):
+                    continue
+                raise RuntimeError(f"Arsip backup tidak berisi volume {logical}.")
+            vol_name = compose_volume_name(compose, logical)
+            if not vol_name:
+                raise RuntimeError(f"Nama volume {logical} tidak ditemukan saat restore.")
+            print(f"Merestore volume {logical}...")
             run_cmd(
-                compose
-                + [
-                    "exec", "-T", "db",
-                    "pg_restore", "-U", db_user, "-d", db_name, "--clean", "--if-exists", "--no-owner",
-                ],
-                input_bytes=dump_file.read_bytes(),
+                ["docker", "run", "--rm", "-i", "-v", f"{vol_name}:/dst", "alpine:3.20",
+                 "sh", "-c", "find /dst -mindepth 1 -delete && tar -xzf - -C /dst"],
+                input_bytes=volume_archive.read_bytes(),
             )
-            print("✓ PostgreSQL berhasil direstore.")
-        else:
-            print("! Arsip tidak berisi postgres.dump.")
+        run_cmd(compose + ["up", "-d", "--no-build"])
+        print("✓ PostgreSQL, MongoDB, config, secrets, dan volume berhasil direstore.")
 
 
 def wait_for_health(install_dir: Path, timeout_seconds: int = 60) -> Tuple[bool, str]:
@@ -780,6 +908,15 @@ def cmd_install(args: argparse.Namespace) -> int:
 
         env_text = set_env_value(env_text, "LICENSE_KEY", license_key)
         env_text = set_env_value(env_text, "VPN_ENABLED", "true" if vpn_enabled else "false")
+        env_text = ensure_license_public_key(env_text)
+        domain = validate_domain(args.domain or "")
+        if not domain and not args.non_interactive:
+            domain = validate_domain(input("Domain panel untuk HTTPS (kosongkan untuk LAN HTTP): ").strip())
+        if domain:
+            env_text = set_env_value(env_text, "NETSIGHT_DOMAIN", domain)
+            env_text = set_env_value(env_text, "APP_URL", f"https://{domain}")
+            if args.acme_email:
+                env_text = set_env_value(env_text, "NETSIGHT_ACME_EMAIL", args.acme_email)
 
         parsed = parse_env_text(env_text)
         if not parsed.get("GENIEACS_NBI_SECRET") or parsed.get("GENIEACS_NBI_SECRET") == "netsight_genieacs_secret_key":
@@ -800,6 +937,11 @@ def cmd_install(args: argparse.Namespace) -> int:
             env_text = set_env_value(env_text, "VPN_WG_SUBNET", wg_subnet)
             env_text = set_env_value(env_text, "VPN_OVPN_SUBNET", ovpn_subnet)
 
+        parsed_env = parse_env_text(env_text)
+        issues = install_preflight_issues(parsed_env, vpn_enabled)
+        # Idempotent rerun on an existing Netsight host legitimately owns its ports.
+        if not (install_dir / ".current_version").is_file() and issues:
+            raise RuntimeError("Preflight install gagal:\n - " + "\n - ".join(issues))
         env_path.write_text(env_text, encoding="utf-8")
         tighten_env_perms(env_path)
 
@@ -841,7 +983,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             images = normalize_images_for_source(manifest_images(manifest), offline=bool(args.bundle))
         else:
             reg = (args.registry or "ghcr.io/vandiza13").rstrip("/")
-            app_ver = (args.version or "1.9.0").lstrip("v")
+            app_ver = (args.version or parsed.get("APP_VERSION") or "1.9.7").lstrip("v")
             vpn_ver = "1.0.0"
             images = {
                 "app": f"{reg}/netsight-app:{app_ver}",
@@ -980,7 +1122,15 @@ def cmd_update(args: argparse.Namespace) -> int:
         if not args.skip_backup:
             backup_path = backup_instance(install_dir, install_dir / "backups", keep=args.keep_backups)
 
-        # 3. Merge new .env defaults without overwriting customer config
+        # 3. Refresh toolkit files supplied beside this netsight-ctl, preserving backups.
+        script_root = Path(__file__).resolve().parent.parent
+        for fname in ("compose.base.yml", "env.defaults"):
+            src = script_root / fname
+            dst = install_dir / fname
+            if src.is_file() and src.resolve() != dst.resolve():
+                if dst.is_file():
+                    shutil.copy2(dst, dst.with_name(dst.name + ".previous"))
+                shutil.copy2(src, dst)
         defaults_path = install_dir / "env.defaults"
         env_path = install_dir / ".env"
         if defaults_path.is_file() and env_path.is_file():
@@ -988,9 +1138,10 @@ def cmd_update(args: argparse.Namespace) -> int:
                 env_path.read_text(encoding="utf-8"),
                 defaults_path.read_text(encoding="utf-8"),
             )
+            merged = ensure_license_public_key(merged)
+            env_path.write_text(merged, encoding="utf-8")
+            tighten_env_perms(env_path)
             if added:
-                env_path.write_text(merged, encoding="utf-8")
-                tighten_env_perms(env_path)
                 print(f"✓ Menambahkan env key baru ke .env: {', '.join(added)}")
 
         # 4. Save previous .env.images for instant rollback
@@ -1098,15 +1249,24 @@ def cmd_rollback(args: argparse.Namespace) -> int:
         if args.restore_db:
             restore_database_from_archive(install_dir, Path(args.restore_db))
 
+        curr_backup = curr_env.with_name(curr_env.name + ".rollback-source")
+        if curr_env.is_file():
+            shutil.copy2(curr_env, curr_backup)
         shutil.copy2(prev_env, curr_env)
+        if curr_backup.is_file():
+            shutil.copy2(curr_backup, prev_env)
         compose = build_compose_base_cmd(install_dir, is_vpn_enabled(install_dir))
         run_cmd(compose + ["up", "-d", "--no-build", "app", "web", "genieacs"])
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "config:cache"], check=False)
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "route:cache"], check=False)
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "queue:restart"], check=False)
 
+        healthy, reason = wait_for_health(install_dir, timeout_seconds=60)
+        if not healthy:
+            raise RuntimeError(f"Rollback container selesai tetapi healthcheck gagal: {reason}")
+        (install_dir / ".previous_version").write_text(curr_ver + "\n", encoding="utf-8")
         (install_dir / ".current_version").write_text(prev_ver + "\n", encoding="utf-8")
-        print(f"✓ Rollback selesai ke v{prev_ver}.")
+        print(f"✓ Rollback selesai dan sehat ke v{prev_ver}.")
     return 0
 
 
@@ -1131,6 +1291,8 @@ def cmd_restore(args: argparse.Namespace) -> int:
             print("Restore dibatalkan.")
             return 0
     with file_lock(install_dir / ".netsight-ctl.lock"):
+        safety = backup_instance(install_dir, install_dir / "backups", keep=14)
+        print(f"Backup pengaman sebelum restore: {safety}")
         restore_database_from_archive(install_dir, archive)
         compose = build_compose_base_cmd(install_dir, is_vpn_enabled(install_dir))
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "optimize:clear"], check=False)
@@ -1209,6 +1371,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         if not env.get("NETSIGHT_PUBLIC_KEY") and env.get("APP_ENV") == "production":
             print("✗ NETSIGHT_PUBLIC_KEY kosong di mode production (akan fail-closed).")
             issues.append("NETSIGHT_PUBLIC_KEY missing")
+        elif env.get("NETSIGHT_PUBLIC_KEY") != OFFICIAL_LICENSE_PUBLIC_KEY_ENV:
+            print("! NETSIGHT_PUBLIC_KEY berbeda dari trust anchor resmi; pastikan ini rotasi kunci yang sah.")
         if env.get("GENIEACS_UI_JWT_SECRET") in ("", "netsight_genieacs_secret_key", "change-me-in-env"):
             print("! Peringatan: GENIEACS_UI_JWT_SECRET masih kosong/default.")
 
@@ -1237,6 +1401,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_inst.add_argument("--bundle", default="")
     p_inst.add_argument("--registry", default="")
     p_inst.add_argument("--version", default="")
+    p_inst.add_argument("--domain", default="", help="Domain panel untuk HTTPS otomatis")
+    p_inst.add_argument("--acme-email", default="", help="Email notifikasi sertifikat ACME")
     p_inst.add_argument("--non-interactive", action="store_true")
     p_inst.set_defaults(func=cmd_install)
 

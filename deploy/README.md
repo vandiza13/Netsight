@@ -12,21 +12,24 @@ Lihat aturan lengkap di [VERSIONING.md](./VERSIONING.md). Ringkasnya:
 
 ## 1. Fresh Install
 
-### A. Mode Online (VPS / Server dengan Internet)
+### A. Paket Rilis Dibantu Operator (jalur client yang didukung)
+Unduh seluruh aset satu versi dari kanal rilis resmi, verifikasi `SHA256SUMS`, lalu jalankan `install.sh` dari folder paket. Jangan memakai one liner publik lama sebelum distribusi terkendali dan endpoint manifest Central dinyatakan siap.
+
+Untuk panel publik dengan domain yang DNS A recordnya sudah mengarah ke IP publik statis server:
 ```bash
-curl -fsSL https://install-netsight.vandiza.com/install.sh -o install.sh
-sudo bash install.sh <LICENSE_KEY>
+sudo bash install.sh --license <LICENSE_KEY> --mode vps-vpn --domain netsight.example.id --acme-email admin@example.id --manifest release-manifest.json --bundle netsight-bundle-1.9.7.tar.zst
 ```
+Caddy menerbitkan HTTPS otomatis. Port yang diteruskan dari router hanya TCP 80, 443, 9090 untuk CWMP ONT, UDP 51820 untuk WireGuard RouterOS 7, dan TCP 1194 untuk OpenVPN RouterOS 6 bila mode VPN dipakai. Database, Redis, MongoDB, NBI, dan file server GenieACS tidak boleh dibuka ke publik.
 
 ### B. Mode Offline / Air-Gapped (LAN Tertutup)
-1. Download paket rilis (`netsight-bundle-vX.Y.Z.tar.zst`, `release-manifest.json`, `SHA256SUMS`, `netsight-ctl`, `compose.base.yml`, `env.defaults`) dari portal/mirror.
+1. Download paket rilis (`netsight-bundle-X.Y.Z.tar.zst`, `release-manifest.json`, `SHA256SUMS`, `netsight-ctl`, `compose.base.yml`, `env.defaults`) dari portal/mirror.
 2. Transfer ke server melalui SCP atau Flashdisk.
 3. Jalankan:
 ```bash
 sudo netsight-ctl install \
   --mode lan \
   --license <LICENSE_KEY> \
-  --bundle /path/netsight-bundle-1.9.0.tar.zst \
+  --bundle /path/netsight-bundle-1.9.7.tar.zst \
   --manifest /path/release-manifest.json
 ```
 
@@ -50,7 +53,7 @@ sudo netsight-ctl update
 ### Update Offline / Air-Gapped
 ```bash
 sudo netsight-ctl update \
-  --bundle /path/netsight-bundle-1.10.0.tar.zst \
+  --bundle /path/netsight-bundle-X.Y.Z.tar.zst \
   --manifest /path/release-manifest.json
 ```
 
@@ -92,3 +95,9 @@ sudo netsight-ctl doctor
 
 ## 7. Kustomisasi Lokal
 Taruh override port, limit RAM, atau jaringan tambahan di `/opt/netsight/compose.override.yml`. File tersebut **tidak pernah** ditimpa saat `netsight-ctl update`.
+
+
+## 8. Tiga Lokasi dan Hosting Bersama
+Model yang didukung adalah satu server Netsight pusat, satu GenieACS, dan satu panel untuk ONT tiga lokasi. Lokasi dibedakan dengan tag area dan nama router. Setiap MikroTik lokasi menjadi peer VPN sendiri, subnet antar lokasi tidak boleh tumpang tindih, dan ACS URL semua ONT diarahkan ke alamat pusat port 9090. Task ONT dapat menunggu PeriodicInform berikutnya bila connection request terhalang NAT.
+
+Hosting web dapat berada di PC yang sama hanya dengan pemisahan container atau VM, batas resource, backup terpisah, dan satu reverse proxy yang mengatur domain serta port 80 dan 443. Jangan menjalankan web host publik sebagai proses longgar di host yang sama. Untuk Netsight tiga lokasi plus hosting, gunakan minimal prosesor empat core, RAM 8 GB, dan SSD 256 GB.
