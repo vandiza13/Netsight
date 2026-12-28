@@ -887,13 +887,17 @@ def cmd_install(args: argparse.Namespace) -> int:
                 mode = "vps-vpn" if choice == "2" else "lan"
         vpn_enabled = mode == "vps-vpn"
 
-        # Copy canonical compose & env.defaults from installer source if present
-        script_root = Path(__file__).resolve().parent.parent
+        # Copy canonical compose & env.defaults from installer source if present.
+        # Support repo layout (deploy/scripts), install.sh layout
+        # (<install>/scripts), and flat release assets beside netsight-ctl.
+        ctl_dir = Path(__file__).resolve().parent
+        script_root = ctl_dir.parent
         for fname in ("compose.base.yml", "env.defaults"):
-            src = script_root / fname
             dst = install_dir / fname
-            if src.is_file() and src.resolve() != dst.resolve():
-                shutil.copy2(src, dst)
+            for src in (script_root / fname, ctl_dir / fname, Path.cwd() / fname):
+                if src.is_file() and src.resolve() != dst.resolve():
+                    shutil.copy2(src, dst)
+                    break
 
         # Prepare .env idempotently
         env_path = install_dir / ".env"
@@ -958,8 +962,11 @@ def cmd_install(args: argparse.Namespace) -> int:
             shutil.rmtree(mongo_dst)
         if not mongo_dst.is_file():
             for candidate in (
+                install_dir / "docker" / "mongo-init.js",
                 script_root.parent / "docker" / "mongo-init.js",
+                script_root / "docker" / "mongo-init.js",
                 script_root / "mongo-init.js",
+                ctl_dir / "mongo-init.js",
                 Path.cwd() / "mongo-init.js",
             ):
                 if candidate.is_file():
@@ -983,7 +990,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             images = normalize_images_for_source(manifest_images(manifest), offline=bool(args.bundle))
         else:
             reg = (args.registry or "ghcr.io/vandiza13").rstrip("/")
-            app_ver = (args.version or parsed.get("APP_VERSION") or "1.9.7").lstrip("v")
+            app_ver = (args.version or parsed.get("APP_VERSION") or "1.9.8").lstrip("v")
             vpn_ver = "1.0.0"
             images = {
                 "app": f"{reg}/netsight-app:{app_ver}",

@@ -9,6 +9,11 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.9.8] - 2026-12-29
+
+### Perbaikan Installer Paket Rilis
+- **[FIXED]** `netsight-ctl` kini menemukan `compose.base.yml`, `env.defaults`, dan `mongo-init.js` pada layout repo, layout `install.sh`, dan aset rilis datar. Instalasi bersih dari paket rilis tidak lagi berhenti karena `mongo-init.js` tidak ditemukan.
+
 ## [1.9.7] - 2026-12-28
 
 ### Kesiapan Self-Hosted Client

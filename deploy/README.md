@@ -17,7 +17,7 @@ Unduh seluruh aset satu versi dari kanal rilis resmi, verifikasi `SHA256SUMS`, l
 
 Untuk panel publik dengan domain yang DNS A recordnya sudah mengarah ke IP publik statis server:
 ```bash
-sudo bash install.sh --license <LICENSE_KEY> --mode vps-vpn --domain netsight.example.id --acme-email admin@example.id --manifest release-manifest.json --bundle netsight-bundle-1.9.7.tar.zst
+sudo bash install.sh --license <LICENSE_KEY> --mode vps-vpn --domain netsight.example.id --acme-email admin@example.id --manifest release-manifest.json --bundle netsight-bundle-1.9.8.tar.zst
 ```
 Caddy menerbitkan HTTPS otomatis. Port yang diteruskan dari router hanya TCP 80, 443, 9090 untuk CWMP ONT, UDP 51820 untuk WireGuard RouterOS 7, dan TCP 1194 untuk OpenVPN RouterOS 6 bila mode VPN dipakai. Database, Redis, MongoDB, NBI, dan file server GenieACS tidak boleh dibuka ke publik.
 
@@ -29,7 +29,7 @@ Caddy menerbitkan HTTPS otomatis. Port yang diteruskan dari router hanya TCP 80,
 sudo netsight-ctl install \
   --mode lan \
   --license <LICENSE_KEY> \
-  --bundle /path/netsight-bundle-1.9.7.tar.zst \
+  --bundle /path/netsight-bundle-1.9.8.tar.zst \
   --manifest /path/release-manifest.json
 ```
 
