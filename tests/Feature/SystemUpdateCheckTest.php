@@ -245,4 +245,34 @@ class SystemUpdateCheckTest extends TestCase
             'update_block_reason' => 'Host updater belum terhubung ke aplikasi.',
         ]);
     }
+
+    public function test_version_checks_do_not_consume_update_rate_limit(): void
+    {
+        $dir = sys_get_temp_dir() . '/netsight-updater-test-' . uniqid();
+        mkdir($dir . '/queue', 0770, true);
+        file_put_contents($dir . '/host-updater.installed', $dir);
+        Config::set('netsight.updates.updater_dir', $dir);
+        Http::fake([
+            'https://central.test/api/v1/releases*' => Http::response([
+                'version' => '1.10.0',
+                'assets' => $this->releaseAssets('1.10.0'),
+            ], 200),
+        ]);
+        Sanctum::actingAs($this->createStaff('ADMIN'));
+
+        // Lebih dari batas lama 10/menit: bucket cek versi terpisah dari bucket update.
+        for ($i = 0; $i < 15; $i++) {
+            $this->getJson('/api/system/version')->assertOk();
+        }
+        $this->postJson('/api/system/update', ['confirm_version' => '1.10.0'])->assertStatus(202);
+
+        // Batas update 10/menit tetap ada sebagai pagar anti abuse.
+        for ($i = 0; $i < 9; $i++) {
+            $this->postJson('/api/system/update', ['confirm_version' => '1.10.0'])->assertStatus(409);
+        }
+        $this->postJson('/api/system/update', ['confirm_version' => '1.10.0'])
+            ->assertStatus(429)
+            ->assertJsonPath('message', fn ($m) => str_starts_with($m, 'Terlalu banyak percobaan. Coba lagi dalam '))
+            ->assertJsonStructure(['retry_after']);
+    }
 }

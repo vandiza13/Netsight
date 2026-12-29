@@ -9,6 +9,10 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.11] - 2026-12-29
+
+- **[FIXED]** Rate limit halaman Sistem kini terpisah per endpoint (cek versi 30/menit, status 120/menit, update 10/menit) dan tidak lagi berbagi bucket dengan route lain. Pesan batas percobaan berbahasa Indonesia dan menyebut waktu coba lagi.
+
 ## [1.10.10] - 2026-12-29
 
 - **[FIXED]** Versi default installer dan contoh env kini sinkron dengan rilis aplikasi.

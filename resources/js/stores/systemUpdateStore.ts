@@ -33,6 +33,15 @@ export interface UpdateInfo {
   update_status: UpdateStatus
 }
 
+
+function errorMessage(err: any, fallback: string): string {
+  if (err.response?.status === 429) {
+    const retryAfter = Number(err.response?.data?.retry_after || err.response?.headers?.['retry-after'] || 60)
+    return `Terlalu banyak percobaan. Coba lagi dalam ${Math.max(1, retryAfter)} detik.`
+  }
+  return err.response?.data?.message || fallback
+}
+
 const activeStates = ['queued', 'checking', 'downloading', 'verifying', 'backing_up', 'updating', 'restarting']
 
 export const useSystemUpdateStore = defineStore('systemUpdate', {
@@ -72,7 +81,7 @@ export const useSystemUpdateStore = defineStore('systemUpdate', {
         if (this.isUpdating) this.schedulePoll()
         return this.info
       } catch (err: any) {
-        this.error = err.response?.data?.message || 'Gagal memeriksa update. Periksa koneksi server ke internet.'
+        this.error = errorMessage(err, 'Gagal memeriksa update. Periksa koneksi server ke internet.')
         throw err
       } finally {
         this.checking = false
@@ -90,7 +99,7 @@ export const useSystemUpdateStore = defineStore('systemUpdate', {
         this.schedulePoll(1000)
         return res.data
       } catch (err: any) {
-        this.error = err.response?.data?.message || 'Gagal memulai update.'
+        this.error = errorMessage(err, 'Gagal memulai update.')
         if (err.response?.data?.update_status && this.info) {
           this.info.update_status = err.response.data.update_status
         }

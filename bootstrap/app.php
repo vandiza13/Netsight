@@ -30,6 +30,7 @@ foreach ($secrets as $fileName => $envKey) {
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -63,5 +64,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request, \Throwable $e) => $request->is('api/*') || $request->expectsJson()
         );
+        $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
+            if (! $request->is('api/system/*')) {
+                return null;
+            }
+            $retryAfter = max(1, (int) ($e->getHeaders()['Retry-After'] ?? 60));
+            return response()->json([
+                'message' => "Terlalu banyak percobaan. Coba lagi dalam {$retryAfter} detik.",
+                'retry_after' => $retryAfter,
+            ], 429, $e->getHeaders());
+        });
         \Sentry\Laravel\Integration::handles($exceptions);
     })->create();
