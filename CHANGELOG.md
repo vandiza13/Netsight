@@ -9,6 +9,10 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.9] - 2026-12-29
+
+- **[FIXED]** Banner update tidak lagi error karena import route dan computed hilang.
+
 ## [1.10.8] - 2026-12-29
 
 - **[FIXED]** Update manual kini menyinkronkan compose dan toolkit rilis, termasuk mount host updater, dari folder staging yang benar.
