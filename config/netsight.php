@@ -20,6 +20,16 @@ return [
     'version' => env('APP_VERSION', trim((string) @file_get_contents(base_path('VERSION'))) ?: '1.9.0'),
     'demo_mode' => filter_var(env('SHOW_DEMO_BUTTON', false), FILTER_VALIDATE_BOOLEAN),
 
+    // SNMP: timeout pendek, satu percobaan, deadline per poll.
+    'snmp' => [
+        'timeout_us' => (int) env('NETSIGHT_SNMP_TIMEOUT_US', 1500000),
+        'retries' => (int) env('NETSIGHT_SNMP_RETRIES', 1),
+        'traffic_deadline_seconds' => (int) env('NETSIGHT_SNMP_TRAFFIC_DEADLINE', 8),
+        'health_deadline_seconds' => (int) env('NETSIGHT_SNMP_HEALTH_DEADLINE', 20),
+        'olt_get_timeout_us' => (int) env('NETSIGHT_SNMP_OLT_GET_TIMEOUT_US', 2000000),
+        'olt_walk_timeout_us' => (int) env('NETSIGHT_SNMP_OLT_WALK_TIMEOUT_US', 4000000),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Torch Engine Configuration

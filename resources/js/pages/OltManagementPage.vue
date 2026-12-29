@@ -92,7 +92,7 @@
                   </div>
                   <div class="info-line">
                     <span class="lbl">Community:</span>
-                    <span class="val-code">{{ olt.snmp_community }}</span>
+                    <span class="val-code">{{ olt.snmp_community_configured ? 'Terisi' : 'Belum' }}</span><span v-if="olt.snmp_community_is_default" class="val-code"> · ganti default</span>
                   </div>
                   <div v-if="olt.notes" class="notes-box">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px; opacity:0.7; flex-shrink:0"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
@@ -265,7 +265,7 @@
                   </div>
                   <div class="form-group-modern">
                     <label>SNMP Community</label>
-                    <input v-model="debugForm.snmp_community" type="text" class="input-modern" placeholder="public" required />
+                    <input v-model="debugForm.snmp_community" type="password" class="input-modern" placeholder="Community" required />
                   </div>
                   <div class="form-group-modern">
                     <label>Target OID Walk</label>
@@ -357,7 +357,7 @@
                 </span></label>
                 <select v-model="oltForm.vendor_code" class="input-modern" required @change="onVendorChange">
                   <option v-for="p in oltStore.profiles" :key="p.code" :value="p.code">
-                    {{ p.name }}
+                    {{ p.name }}{{ p.verified ? '' : ' (belum terverifikasi)' }}
                   </option>
                 </select>
               </div>
@@ -365,7 +365,7 @@
                 <label>SNMP Community <span class="tooltip-icon" title="Kata sandi SNMP untuk membaca data (ReadOnly), standar pabrik biasanya 'public'">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
                 </span></label>
-                <input v-model="oltForm.snmp_community" type="text" class="input-modern" placeholder="public" required />
+                <input v-model="oltForm.snmp_community" type="password" class="input-modern" :placeholder="editingOlt ? 'Kosongkan bila tetap' : 'Community'" />
               </div>
             </div>
 
@@ -438,7 +438,7 @@ const oltForm = ref({
   name: '',
   ip_address: '',
   snmp_port: 161,
-  snmp_community: 'public',
+  snmp_community: '',
   technology: 'epon',
   vendor_code: 'hioso',
   total_pons: 2,
@@ -451,7 +451,7 @@ const onuStatusFilter = ref('all');
 const debugForm = ref({
   ip_address: '10.200.0.5',
   snmp_port: 1610,
-  snmp_community: 'public',
+  snmp_community: '',
   oid: '1.3.6.1.4.1.17409.2.3.4.1.1.8',
 });
 
@@ -502,7 +502,7 @@ const openAddOltModal = () => {
     name: '',
     ip_address: '',
     snmp_port: 161,
-    snmp_community: 'public',
+    snmp_community: '',
     technology: 'epon',
     vendor_code: 'hioso',
     total_pons: 2,
@@ -513,7 +513,7 @@ const openAddOltModal = () => {
 
 const editOlt = (olt: any) => {
   editingOlt.value = olt;
-  oltForm.value = { ...olt };
+  oltForm.value = { ...olt, snmp_community: '' };
   showOltModal.value = true;
 };
 

@@ -560,13 +560,13 @@ jobs:
           files: dist/*
 
   # ---------------------------------------------------------------------------
-  # 4. Deploy Mode 1: VPS A (netsight.vandiza.com) — otomatis saat tag rilis, atau manual dispatch demo
+  # 4. Deploy Mode 1: VPS A demo — manual dispatch saja, agar demo bisa tertinggal satu versi untuk uji Update Sekarang
   # ---------------------------------------------------------------------------
   deploy-demo:
     name: Deploy to VPS A (Demo)
     runs-on: ubuntu-latest
     needs: [build, smoke-test, promote-and-release]
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'demo')
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'demo'
     steps:
       - name: Pull Immutable Images & Update Demo App/Web
         uses: appleboy/ssh-action@v1.2.5

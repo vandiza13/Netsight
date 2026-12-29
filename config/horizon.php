@@ -95,6 +95,7 @@ return [
 
     'waits' => [
         'redis:default' => 60,
+        'redis:snmp' => 60,
     ],
 
     /*
@@ -207,6 +208,19 @@ return [
             'timeout' => 300,
             'nice' => 0,
         ],
+        'supervisor-snmp' => [
+            'connection' => 'redis',
+            'queue' => ['snmp'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 2,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 200,
+            'nice' => 0,
+        ],
     ],
 
     'environments' => [
@@ -216,11 +230,19 @@ return [
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
+            'supervisor-snmp' => [
+                'maxProcesses' => 4,
+                'balanceMaxShift' => 1,
+                'balanceCooldown' => 3,
+            ],
         ],
 
         'local' => [
             'supervisor-1' => [
                 'maxProcesses' => 3,
+            ],
+            'supervisor-snmp' => [
+                'maxProcesses' => 2,
             ],
         ],
     ],

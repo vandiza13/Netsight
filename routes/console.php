@@ -49,26 +49,29 @@ Schedule::call(function () {
             ->delay(now()->addSeconds($i * $interval));
     }
 })->everyMinute()->name('torch-watchdog');
-// SNMP Live Traffic Poller
+// SNMP poller: traffic 10 detik, health 60 detik, stagger antar router.
+// Job unique per bucket waktu dan basi dibuang di job, jadi antrean
+// tidak menumpuk saat target mati.
 Schedule::call(function () {
-    $routers = Router::whereNotNull('monitored_interface')
-        ->whereNotNull('snmp_community')
-        ->get();
-
-    if ($routers->isEmpty()) {
-        return;
-    }
-
-    $interval = 10; // Poll every 10 seconds
-    $runs = max(1, floor(60 / $interval));
-
-    for ($i = 0; $i < $runs; $i++) {
-        foreach ($routers as $router) {
-            dispatch(new \Vandiza\NetsightCore\Jobs\PollRouterSnmpJob($router))
-                ->delay(now()->addSeconds($i * $interval));
+    $base = now()->startOfMinute()->timestamp;
+    $routers = Router::whereNotNull('snmp_community')->get();
+    foreach ($routers as $router) {
+        if (trim((string) $router->snmp_community) === '') {
+            continue;
         }
+        $stagger = $router->id % 5;
+        if (!empty($router->monitored_interface)) {
+            for ($i = 0; $i < 6; $i++) {
+                $at = $base + ($i * 10) + $stagger;
+                dispatch(new \Vandiza\NetsightCore\Jobs\PollRouterSnmpJob($router, 'traffic', $at))
+                    ->delay(now()->setTimestamp($at));
+            }
+        }
+        $healthAt = $base + ($router->id % 50);
+        dispatch(new \Vandiza\NetsightCore\Jobs\PollRouterSnmpJob($router, 'health', $healthAt))
+            ->delay(now()->setTimestamp($healthAt));
     }
-})->everyMinute()->name('snmp-poller');
+})->everyMinute()->name('snmp-poller')->withoutOverlapping();
 
 // OLT ONU Status & Power Poller
 Schedule::command('netsight:poll-olts')

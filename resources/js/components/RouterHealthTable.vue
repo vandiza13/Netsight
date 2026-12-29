@@ -56,7 +56,7 @@
           <!-- CPU Section -->
           <div class="cpu-section">
             <div class="cpu-left">
-              <div class="metric-label">CPU Load {{ r.health?.cpu_load || 0 }}%</div>
+              <div class="metric-label">CPU {{ r.health?.cpu_load ?? '--' }}{{ r.health?.cpu_load != null ? '%' : '' }}</div>
               <div class="progress-bar">
                 <div class="progress-fill" 
                      :class="getCpuBgColor(r.health?.cpu_load)" 

@@ -9,6 +9,14 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.13] - 2026-12-29
+
+- **[FIXED]** Poll SNMP tidak lagi menumpuk: job unique per router/OLT, job basi dibuang, queue khusus `snmp`, traffic 10 detik dan health 60 detik terpisah dengan stagger, timeout pendek, circuit breaker target mati.
+- **[FIXED]** Health target mati tampil gagal dengan nilai kosong, bukan CPU/RAM/uptime nol.
+- **[SECURITY]** Community SNMP terenkripsi di database, tidak tampil di API/UI, teredaksi di audit log, tanpa default `public`. OID Debugger khusus ADMIN dengan validasi target/OID dan throttle.
+- **[FIXED]** Profil OLT duplikat `vsol_epon` dirapikan; profil belum terverifikasi ditandai.
+- **[CHANGED]** Deploy demo tidak lagi otomatis saat tag rilis; demo diperbarui manual atau lewat Update Sekarang.
+
 ## [1.10.12] - 2026-12-29
 
 - **[FIXED]** Tautan changelog kini ke https://netsight.xyz/changelog, bukan GitHub.

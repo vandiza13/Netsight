@@ -182,7 +182,7 @@
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
                 </span>
               </label>
-              <input type="text" v-model="form.snmp_community" class="form-input" placeholder="e.g. public" />
+              <input type="password" v-model="form.snmp_community" class="form-input" :placeholder="isEditing ? 'Kosongkan bila tetap' : 'Community'" />
               
               <!-- SNMP Setup Helper -->
               <div class="snmp-helper-box mt-2">
@@ -349,7 +349,8 @@ const form = reactive({
 const copied = ref(false)
 
 const generatedSnmpScript = computed(() => {
-  const comm = form.snmp_community.trim() || 'public'
+  const comm = form.snmp_community.trim()
+  if (!comm) return 'Isi community dulu.'
   return `/snmp set enabled=yes; :if ([:len [/snmp community find name="${comm}"]] = 0) do={ /snmp community add name="${comm}" }`
 })
 
@@ -402,7 +403,7 @@ async function openEditModal(router: MikroTikRouter) {
   form.api_user = router.api_user || 'admin'
   form.api_port = router.api_port
   form.sync_offset_minutes = router.sync_offset_minutes || 15
-  form.snmp_community = router.snmp_community || ''
+  form.snmp_community = ''
   form.monitored_interface = router.monitored_interface || ''
   form.bandwidth_capacity_mbps = (router as any).bandwidth_capacity_mbps || null
   form.warning_threshold_pct = (router as any).warning_threshold_pct || 90
