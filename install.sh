@@ -46,14 +46,14 @@ while [ $# -gt 0 ]; do
     *) if [ -z "$LICENSE" ]; then LICENSE="$1"; else ARGS+=("$1"); fi; shift ;;
   esac
 done
-prompt_tty() { local label="$1" value=""; if [ -r /dev/tty ]; then printf '%s' "$label" > /dev/tty; IFS= read -r value < /dev/tty || true; fi; printf '%s' "$value"; }
+prompt_tty() { local label="$1" value=""; if { exec 3<>/dev/tty; } 2>/dev/null; then printf '%s' "$label" >&3; IFS= read -r value <&3 || true; exec 3>&-; fi; printf '%s' "$value"; }
 [ -n "$LICENSE" ] || LICENSE="$(prompt_tty 'Masukkan Kunci Lisensi (License Key) Netsight Anda: ')"
 if [ -z "$LICENSE" ]; then echo "Kunci Lisensi wajib diisi. Contoh: curl -sSL ${DIST_URL}/install.sh | sudo bash -s -- \"LICENSE_KEY\""; exit 1; fi
 if [ -z "$MODE" ]; then
-  if [ -w /dev/tty ]; then echo "Pilih mode: 1) LAN langsung  2) VPS VPN untuk MikroTik di balik NAT" > /dev/tty; fi
+  if { exec 3<>/dev/tty; } 2>/dev/null; then exec 3>&-; echo "Pilih mode: 1) LAN langsung  2) VPS VPN untuk MikroTik di balik NAT" > /dev/tty; fi
   choice="$(prompt_tty 'Pilihan [1/2] (default 1): ')"; if [ "$choice" = "2" ]; then MODE="vps-vpn"; else MODE="lan"; fi
 fi
-if [ -z "$DOMAIN" ] && [ -r /dev/tty ]; then DOMAIN="$(prompt_tty 'Domain panel untuk HTTPS (kosongkan untuk LAN HTTP): ')"; fi
+if [ -z "$DOMAIN" ]; then DOMAIN="$(prompt_tty 'Domain panel untuk HTTPS (kosongkan untuk LAN HTTP): ')"; fi
 mkdir -p "$INSTALL_DIR/scripts" "$INSTALL_DIR/docker" "$INSTALL_DIR/releases"
 # Paket lokal/offline
 if [ -n "$BUNDLE_ARG" ]; then
