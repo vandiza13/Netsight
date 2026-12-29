@@ -560,13 +560,13 @@ jobs:
           files: dist/*
 
   # ---------------------------------------------------------------------------
-  # 4. Deploy Mode 1: Legacy demo (VPS A) — manual only, demo resmi ex-server-01 memakai netsight-ctl
+  # 4. Deploy Mode 1: VPS A (netsight.vandiza.com) — otomatis saat tag rilis, atau manual dispatch demo
   # ---------------------------------------------------------------------------
   deploy-demo:
     name: Deploy to VPS A (Demo)
     runs-on: ubuntu-latest
     needs: [build, smoke-test, promote-and-release]
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'demo'
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'demo')
     steps:
       - name: Pull Immutable Images & Update Demo App/Web
         uses: appleboy/ssh-action@v1.2.5
@@ -590,6 +590,24 @@ jobs:
             docker pull "$WEB_REF"
 
             cd /var/www/netsight
+
+            echo "Backup sebelum deploy..."
+            BACKUP_DIR="/var/www/netsight-backup-$(date +%Y%m%d%H%M%S)-v${APP_VER}"
+            mkdir -p "$BACKUP_DIR"
+            docker compose exec -T db pg_dump -U netsight netsight | gzip > "$BACKUP_DIR/database.sql.gz"
+            cp docker-compose.yml "$BACKUP_DIR/docker-compose.yml"
+            docker inspect netsight-app --format '{{.Image}}' > "$BACKUP_DIR/previous_app_image.txt" || true
+            PREV_IMAGE="$(cat "$BACKUP_DIR/previous_app_image.txt")"
+            echo "Backup tersimpan di $BACKUP_DIR (image lama: $PREV_IMAGE)"
+
+            rollback() {
+              echo "ROLLBACK: mengembalikan image dan folder public lama..."
+              if [ -n "$PREV_IMAGE" ]; then docker tag "$PREV_IMAGE" netsight-app:latest || true; fi
+              if [ -d public.old ]; then rm -rf public.failed && mv public public.failed && mv public.old public; fi
+              docker compose up -d --no-build --force-recreate app caddy || true
+            }
+            trap rollback ERR
+
             docker tag "$APP_REF" netsight-app:latest
 
             if grep -q "WEB_IMAGE" docker-compose.yml; then
@@ -600,8 +618,7 @@ jobs:
               docker run --rm --user root -v "/var/www/netsight:/mnt" "$WEB_REF" sh -c "rm -rf /mnt/public.new /mnt/public.old && cp -r /var/www/html/public /mnt/public.new && chown -R 82:82 /mnt/public.new && chmod -R 755 /mnt/public.new"
               if [ -d public ]; then mv public public.old; fi
               mv public.new public
-              docker run --rm --user root -v "/var/www/netsight:/mnt" "$WEB_REF" sh -c "rm -rf /mnt/public.old"
-              docker compose up -d --no-build app
+              docker compose up -d --no-build --force-recreate app caddy
             fi
 
             echo "Waiting for database to be ready..."
@@ -614,10 +631,22 @@ jobs:
             docker compose exec -T app php artisan optimize:clear
             docker compose exec -T app php artisan migrate --force
             docker compose exec -T app php artisan queue:restart
-            docker compose exec -T app php artisan db:seed --class=DemoDataSeeder --force
             docker compose exec -T app php artisan app:warm-demo-sandboxes > /dev/null 2>&1 &
 
-            echo "Deploy Demo v${APP_VER} selesai."
+            echo "Healthcheck..."
+            HEALTH_OK=false
+            for i in $(seq 1 15); do
+              if curl -fsS -H "Host: netsight.vandiza.com" http://127.0.0.1:8080/up >/dev/null 2>&1; then HEALTH_OK=true; break; fi
+              sleep 2
+            done
+            if [ "$HEALTH_OK" != "true" ]; then
+              echo "Healthcheck gagal sesudah deploy v${APP_VER}"
+              rollback
+              exit 1
+            fi
+            trap - ERR
+            docker run --rm --user root -v "/var/www/netsight:/mnt" "$WEB_REF" sh -c "rm -rf /mnt/public.old" || true
+            echo "Deploy VPS A v${APP_VER} selesai dan healthcheck lulus."
 
   # ---------------------------------------------------------------------------
   # 5. Deploy Mode 2: SaaS Multi-Tenant (VPS B) — Canary First + Atomic Fallback

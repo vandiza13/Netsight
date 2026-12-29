@@ -9,6 +9,12 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.3] - 2026-12-29
+
+### Deploy VPS A
+- **[FIXED]** Tag rilis kini otomatis deploy ke VPS A (netsight.vandiza.com). Sebelumnya job deploy hanya jalan manual sehingga instance tertinggal di versi lama tanpa menu Sistem.
+- **[FIXED]** Deploy VPS A membuat backup database dan compose dulu, tidak lagi mereset akun demo, membuat ulang container app dan Caddy sesudah swap folder public, healthcheck, dan rollback otomatis bila gagal.
+
 ## [1.10.2] - 2026-12-29
 
 ### Host Updater Instalasi Baru
