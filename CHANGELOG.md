@@ -9,6 +9,10 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.10] - 2026-12-29
+
+- **[FIXED]** Versi default installer dan contoh env kini sinkron dengan rilis aplikasi.
+
 ## [1.10.9] - 2026-12-29
 
 - **[FIXED]** Banner update tidak lagi error karena import route dan computed hilang.
