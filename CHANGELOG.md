@@ -9,6 +9,10 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.14] - 2026-12-29
+
+- **[FIXED]** Horizon environment `demo` kini punya supervisor, worker demo benar-benar jalan.
+
 ## [1.10.13] - 2026-12-29
 
 - **[FIXED]** Poll SNMP tidak lagi menumpuk: job unique per router/OLT, job basi dibuang, queue khusus `snmp`, traffic 10 detik dan health 60 detik terpisah dengan stagger, timeout pendek, circuit breaker target mati.

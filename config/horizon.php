@@ -16,6 +16,7 @@ return [
     */
 
     'name' => env('HORIZON_NAME'),
+    'env' => env('HORIZON_ENV'),
 
     /*
     |--------------------------------------------------------------------------
@@ -234,6 +235,15 @@ return [
                 'maxProcesses' => 4,
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
+            ],
+        ],
+
+        'demo' => [
+            'supervisor-1' => [
+                'maxProcesses' => 3,
+            ],
+            'supervisor-snmp' => [
+                'maxProcesses' => 2,
             ],
         ],
 
