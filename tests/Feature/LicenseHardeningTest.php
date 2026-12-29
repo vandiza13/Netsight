@@ -22,10 +22,19 @@ class LicenseHardeningTest extends TestCase
     private string $licenseFile;
     private ?string $originalLicenseContent = null;
     private bool $hadLicenseFile = false;
+    private array $preservedFiles = [];
 
     protected function setUp(): void
     {
         parent::setUp();
+
+        foreach (['installation.id', 'license-state.json'] as $name) {
+            $path = storage_path('app/' . $name);
+            $this->preservedFiles[$path] = File::exists($path) ? File::get($path) : null;
+            if (File::exists($path)) {
+                File::delete($path);
+            }
+        }
 
         $this->licenseFile = storage_path('app/license.key');
         if (File::exists($this->licenseFile)) {
@@ -63,6 +72,16 @@ class LicenseHardeningTest extends TestCase
 
     protected function tearDown(): void
     {
+        foreach ($this->preservedFiles as $path => $content) {
+            if ($content === null) {
+                if (File::exists($path)) {
+                    File::delete($path);
+                }
+            } else {
+                File::put($path, $content);
+            }
+        }
+
         if ($this->hadLicenseFile && $this->originalLicenseContent !== null) {
             File::put($this->licenseFile, $this->originalLicenseContent);
         } elseif (File::exists($this->licenseFile)) {
@@ -72,23 +91,23 @@ class LicenseHardeningTest extends TestCase
         parent::tearDown();
     }
 
-    private function signedPayload(string $status = 'valid', ?int $maxRouters = 10): array
+    private function signedPayload(string $status = 'valid', ?int $maxRouters = 10, string $licenseKey = 'NS-VALID-KEY-1234'): array
     {
-        $timestamp = time();
-        $dataToSign = json_encode([
+        $payload = [
             'status' => $status,
+            'plan' => 'paid',
             'max_routers' => $maxRouters,
-            'timestamp' => $timestamp,
-        ]);
-
-        openssl_sign($dataToSign, $signature, $this->privateKey, OPENSSL_ALGO_SHA256);
-
-        return [
-            'status' => $status,
-            'max_routers' => $maxRouters,
-            'timestamp' => $timestamp,
-            'signature' => base64_encode($signature),
+            'expires_at' => now()->addYear()->toIso8601String(),
+            'first_activated_at' => null,
+            'installation_id' => LicenseGuardMiddleware::installationId(),
+            'license_key_hash' => hash('sha256', $licenseKey),
+            'timestamp' => time(),
         ];
+
+        openssl_sign(json_encode($payload, JSON_UNESCAPED_SLASHES), $signature, $this->privateKey, OPENSSL_ALGO_SHA256);
+        $payload['signature_v2'] = base64_encode($signature);
+
+        return $payload;
     }
 
     private function createStaff(string $role): StaffNoc
@@ -108,7 +127,7 @@ class LicenseHardeningTest extends TestCase
         Cache::put('unrelated_sentinel_key', 'keep-me', 600);
 
         Http::fake([
-            'https://central.test/api/v1/validate-license' => Http::response($this->signedPayload('valid'), 200),
+            'https://central.test/api/v1/validate-license' => Http::response($this->signedPayload('valid', 10, 'NS-VALID-KEY-1234'), 200),
         ]);
 
         $response = $this->postJson('/api/settings/license', [
@@ -141,7 +160,7 @@ class LicenseHardeningTest extends TestCase
 
     public function test_tampered_signature_is_rejected_and_not_persisted(): void
     {
-        $payload = $this->signedPayload('valid', 10);
+        $payload = $this->signedPayload('valid', 10, 'NS-TAMPERED-KEY');
         $payload['max_routers'] = 9999; // tamper after signing
 
         Http::fake([
@@ -202,7 +221,7 @@ class LicenseHardeningTest extends TestCase
         Cache::put(LicenseGuardMiddleware::CACHE_KEY, 'valid', 3600);
 
         Http::fake([
-            'https://central.test/api/v1/validate-license' => Http::response($this->signedPayload('valid'), 200),
+            'https://central.test/api/v1/validate-license' => Http::response($this->signedPayload('valid', 10, 'NS-REPLACE-ADMIN'), 200),
         ]);
 
         // Unauthenticated

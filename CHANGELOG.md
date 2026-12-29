@@ -9,6 +9,10 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [Unreleased]
+
+- Trial 30 hari sejak aktivasi pertama, batas 5 router, banner sisa trial, dan offline grace maks 72 jam.
+
 ## [1.10.4] - 2026-12-29
 
 - Halaman Sistem ringkas: versi, status, Check for Update, Update Sekarang.

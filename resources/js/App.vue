@@ -1,5 +1,6 @@
 <template>
   <div id="netsight-app">
+    <TrialBanner />
     <router-view v-slot="{ Component, route }">
       <transition :name="(route.meta.transition || 'fade')" mode="out-in">
         <component :is="Component" :key="route.path" />
@@ -13,14 +14,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import axios from 'axios'
 import { useAuthStore } from './stores/authStore'
 import MobileBottomNav from './components/MobileBottomNav.vue'
 import ToastNotification from './components/ToastNotification.vue'
 import LicenseError from './components/LicenseError.vue'
 import UpdateBanner from './components/UpdateBanner.vue'
+import TrialBanner from './components/TrialBanner.vue'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -29,12 +30,6 @@ const showMobileNav = computed(() => {
   return auth.isAuthenticated && route.path !== '/login' && route.path !== '/onboarding'
 })
 
-onMounted(() => {
-  // Ping backend to immediately trigger LicenseGuardMiddleware
-  axios.get('/api/settings/license-check').catch(() => {
-    // Interceptor will handle 403 LICENSE_EXPIRED
-  })
-})
 </script>
 
 <style scoped>
