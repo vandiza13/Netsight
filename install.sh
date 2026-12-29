@@ -112,6 +112,7 @@ cp "$STAGE/mongo-init.js" "$INSTALL_DIR/docker/mongo-init.js"
 sed -i 's/\r$//' "$INSTALL_DIR/scripts/netsight-ctl"
 chmod +x "$INSTALL_DIR/scripts/netsight-ctl" "$INSTALL_DIR/scripts/netsight-updater.py"
 ln -sf "$INSTALL_DIR/scripts/netsight-ctl" /usr/local/bin/netsight-ctl
+rm -rf "$STAGE"; trap - EXIT
 echo "[4/4] Memasang Netsight v${VERSION} mode ${MODE}..."
 if [ -n "$DOMAIN" ]; then exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install --license "$LICENSE" --mode "$MODE" --domain "$DOMAIN" --manifest "$RELEASE_DIR/release-manifest.json" --bundle "$RELEASE_DIR/$BUNDLE_NAME" --non-interactive "${ARGS[@]}";
 else exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install --license "$LICENSE" --mode "$MODE" --manifest "$RELEASE_DIR/release-manifest.json" --bundle "$RELEASE_DIR/$BUNDLE_NAME" --non-interactive "${ARGS[@]}"; fi
