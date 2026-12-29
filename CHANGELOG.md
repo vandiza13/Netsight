@@ -9,6 +9,10 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.7] - 2026-12-29
+
+- **[FIXED]** Versi default installer dan contoh env kini sinkron dengan rilis aplikasi.
+
 ## [1.10.6] - 2026-12-29
 
 - **[FIXED]** Layout desktop halaman Sistem kini sejajar sidebar dan header. Panel serta tombol update tidak lagi tertutup atau terpotong.
