@@ -55,7 +55,7 @@ api.interceptors.response.use(
   (error: AxiosError) => {
     const status = error.response?.status
 
-    if (status === 401) {
+    if (status === 401 && !(error.config as any)?.skipAuthRedirect) {
       // Token expired or invalid
       localStorage.removeItem('netsight_token')
       localStorage.removeItem('netsight_user')

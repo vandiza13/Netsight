@@ -9,6 +9,13 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.0] - 2026-12-29
+
+### Update dari Web
+- **[ADDED]** Halaman Sistem admin dengan tombol Check for Update dan Update Sekarang, status progres, changelog, breaking changes, serta peringatan restart VPN dan setup ACS.
+- **[ADDED]** Host updater terbatas lewat systemd path dan antrean file terstruktur. Container aplikasi tidak mendapat Docker socket atau akses root bebas; updater memvalidasi rilis tepercaya dan SHA256SUMS, lalu memakai backup, healthcheck, dan rollback `netsight-ctl`.
+- **[FIXED]** Pemeriksaan update memakai Central bila menyediakan aset lengkap, lalu fallback GitHub Release stabil dengan verifikasi manifest terhadap SHA256SUMS.
+
 ## [1.9.8] - 2026-12-29
 
 ### Perbaikan Installer Paket Rilis

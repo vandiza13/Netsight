@@ -59,7 +59,7 @@ const tabs = computed<BottomTab[]>(() => {
   ]
 })
 
-const secondaryRoutes = ['/routers', '/vpn', '/olts', '/staff', '/audit']
+const secondaryRoutes = ['/routers', '/vpn', '/olts', '/staff', '/audit', '/system']
 
 function isTabActive(key: string): boolean {
   if (key === 'menu') {

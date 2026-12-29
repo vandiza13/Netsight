@@ -471,12 +471,13 @@ jobs:
           set -e
           mkdir -p dist
           cp deploy/scripts/netsight-ctl dist/netsight-ctl
+          cp deploy/scripts/netsight-updater.py dist/netsight-updater.py
           cp deploy/compose.base.yml dist/compose.base.yml
           cp deploy/env.defaults dist/env.defaults
           cp deploy/compose.override.example.yml dist/compose.override.example.yml
           cp docker/mongo-init.js dist/mongo-init.js
           cp install.sh dist/install.sh
-          chmod +x dist/netsight-ctl dist/install.sh
+          chmod +x dist/netsight-ctl dist/netsight-updater.py dist/install.sh
 
       - name: Generate Release Manifest & SHA256SUMS
         run: |
@@ -505,6 +506,7 @@ jobs:
             --output dist/release-manifest.json \
             --checksums-output dist/SHA256SUMS \
             --checksum-file dist/netsight-ctl \
+            --checksum-file dist/netsight-updater.py \
             --checksum-file dist/compose.base.yml \
             --checksum-file dist/env.defaults \
             --checksum-file dist/compose.override.example.yml \

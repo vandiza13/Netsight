@@ -17,7 +17,7 @@ Unduh seluruh aset satu versi dari kanal rilis resmi, verifikasi `SHA256SUMS`, l
 
 Untuk panel publik dengan domain yang DNS A recordnya sudah mengarah ke IP publik statis server:
 ```bash
-sudo bash install.sh --license <LICENSE_KEY> --mode vps-vpn --domain netsight.example.id --acme-email admin@example.id --manifest release-manifest.json --bundle netsight-bundle-1.9.8.tar.zst
+sudo bash install.sh --license <LICENSE_KEY> --mode vps-vpn --domain netsight.example.id --acme-email admin@example.id --manifest release-manifest.json --bundle netsight-bundle-1.10.0.tar.zst
 ```
 Caddy menerbitkan HTTPS otomatis. Port yang diteruskan dari router hanya TCP 80, 443, 9090 untuk CWMP ONT, UDP 51820 untuk WireGuard RouterOS 7, dan TCP 1194 untuk OpenVPN RouterOS 6 bila mode VPN dipakai. Database, Redis, MongoDB, NBI, dan file server GenieACS tidak boleh dibuka ke publik.
 
@@ -29,11 +29,19 @@ Caddy menerbitkan HTTPS otomatis. Port yang diteruskan dari router hanya TCP 80,
 sudo netsight-ctl install \
   --mode lan \
   --license <LICENSE_KEY> \
-  --bundle /path/netsight-bundle-1.9.8.tar.zst \
+  --bundle /path/netsight-bundle-1.10.0.tar.zst \
   --manifest /path/release-manifest.json
 ```
 
 ## 2. Cek & Update Versi (Aman, Auto-Backup & Auto-Rollback)
+
+### Update dari Web
+Admin membuka menu **Sistem**, menekan **Check for Update**, lalu **Update Sekarang** bila rilis tersedia. Web hanya menulis permintaan terstruktur ke antrean host. Service `netsight-updater.path` memicu updater root terbatas yang memvalidasi ulang rilis dan `SHA256SUMS`, mengunduh bundle, lalu menjalankan `netsight-ctl update` dengan backup, healthcheck, dan rollback otomatis. Container aplikasi tidak menerima Docker socket.
+
+Bila tombol belum aktif pada instalasi lama, pasang updater sekali dari server:
+```bash
+sudo netsight-ctl install-updater
+```
 
 ### Cek versi terbaru
 ```bash

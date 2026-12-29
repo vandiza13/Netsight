@@ -1,0 +1,48 @@
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location("netsight_updater", ROOT / "deploy/scripts/netsight-updater.py")
+updater = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader
+SPEC.loader.exec_module(updater)
+
+
+class NetsightUpdaterTest(unittest.TestCase):
+    def test_semver_and_checksums(self):
+        self.assertEqual(updater.parse_semver("v1.10.0"), (1, 10, 0))
+        with self.assertRaises(ValueError):
+            updater.parse_semver("latest; rm -rf /")
+        sums = updater.parse_sha256sums("a" * 64 + "  release-manifest.json\n")
+        self.assertEqual(sums["release-manifest.json"], "a" * 64)
+
+    def test_request_without_newer_version_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            install = Path(tmp)
+            (install / ".current_version").write_text("1.10.0\n")
+            queue = install / "updater/queue"
+            queue.mkdir(parents=True)
+            (queue / "request.json").write_text(json.dumps({
+                "request_id": "request-1234",
+                "target_version": "1.10.0",
+            }))
+            self.assertEqual(updater.Updater(install).process(), 1)
+            status = json.loads((install / "updater/status.json").read_text())
+            self.assertEqual(status["state"], "failed")
+
+    def test_github_release_requires_complete_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            install = Path(tmp)
+            (install / ".env").write_text("NETSIGHT_GITHUB_REPO=vandiza13/Netsight\n")
+            payload = json.dumps({"tag_name": "v1.10.0", "assets": []}).encode()
+            with patch.object(updater, "http_get", return_value=payload):
+                with self.assertRaises(RuntimeError):
+                    updater.Updater(install).resolve_github_release("1.10.0")
+
+
+if __name__ == "__main__":
+    unittest.main()

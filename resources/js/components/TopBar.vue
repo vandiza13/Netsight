@@ -107,6 +107,7 @@ const pageTitleMap: Record<string, string> = {
   '/staff': 'Staff & Roles',
   '/audit': 'Audit & Security',
   '/profile': 'My Profile',
+  '/system': 'Sistem',
 }
 
 const currentPageTitle = computed(() => pageTitleMap[route.path] || 'Netsight')

@@ -31,6 +31,7 @@
       </div>
 
       <div class="update-banner__actions">
+        <router-link to="/system" class="update-banner__primary" @click="dismiss">Update Sekarang</router-link>
         <a
           v-if="info.changelog_url"
           :href="info.changelog_url"
@@ -226,6 +227,7 @@ watch(
   font-size: 12px;
 }
 
+.update-banner__primary { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 8px; background: #0284c7; color: #fff; font-weight: 700; text-decoration: none; }
 .update-banner__link {
   color: #38bdf8;
   text-decoration: none;

@@ -4,7 +4,7 @@ netsight-ctl — Lifecycle & Safe Update CLI for Self-Hosted / On-Premise NETSIG
 
 Uses Python 3 standard library only (zero pip dependencies).
 Supports:
-  install, check, update, rollback, backup, restore, update-geoip, status, doctor
+  install, check, update, rollback, backup, restore, update-geoip, status, doctor, install-updater
 """
 from __future__ import annotations
 
@@ -863,6 +863,94 @@ def write_secret_if_missing(path: Path, value: str) -> None:
 # CLI subcommands
 # =============================================================================
 
+def ensure_updater_layout(install_dir: Path) -> Path:
+    root = install_dir / "updater"
+    for rel in ("queue", "logs", "downloads"):
+        path = root / rel
+        path.mkdir(parents=True, exist_ok=True)
+        try:
+            if hasattr(os, "chown") and hasattr(os, "geteuid") and os.geteuid() == 0:
+                os.chown(path, 0, 82)
+            os.chmod(path, 0o2770)
+        except OSError:
+            pass
+    status = root / "status.json"
+    if not status.is_file():
+        status.write_text(json.dumps({"state": "idle", "message": "Belum ada update dari web"}, indent=2) + "\n", encoding="utf-8")
+        try:
+            if hasattr(os, "chown") and hasattr(os, "geteuid") and os.geteuid() == 0:
+                os.chown(status, 0, 82)
+            os.chmod(status, 0o640)
+        except OSError:
+            pass
+    return root
+
+
+def systemd_unit_texts(install_dir: Path) -> Tuple[str, str]:
+    install = str(install_dir.resolve())
+    updater = str((install_dir / "scripts" / "netsight-updater.py").resolve())
+    service = f"""[Unit]
+Description=Netsight host updater
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 {updater} --dir {install}
+User=root
+UMask=0027
+NoNewPrivileges=false
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths={install} /usr/local/bin /etc/systemd/system
+TimeoutStartSec=2h
+
+[Install]
+WantedBy=multi-user.target
+"""
+    path_unit = f"""[Unit]
+Description=Watch Netsight web update requests
+
+[Path]
+PathExists={install}/updater/queue/request.json
+Unit=netsight-updater.service
+
+[Install]
+WantedBy=multi-user.target
+"""
+    return service, path_unit
+
+
+def install_host_updater(install_dir: Path) -> bool:
+    """Install the narrow systemd path/service pair when systemd is available."""
+    ensure_updater_layout(install_dir)
+    updater = install_dir / "scripts" / "netsight-updater.py"
+    if not updater.is_file():
+        print("! netsight-updater.py tidak ditemukan; tombol Update Sekarang belum aktif.")
+        return False
+    try:
+        os.chmod(updater, 0o755)
+    except OSError:
+        pass
+    if shutil.which("systemctl") is None or not Path("/run/systemd/system").exists():
+        print("! systemd tidak aktif; updater web disiapkan tetapi belum dipasang sebagai service.")
+        return False
+    service, path_unit = systemd_unit_texts(install_dir)
+    Path("/etc/systemd/system/netsight-updater.service").write_text(service, encoding="utf-8")
+    Path("/etc/systemd/system/netsight-updater.path").write_text(path_unit, encoding="utf-8")
+    run_cmd(["systemctl", "daemon-reload"], check=False)
+    run_cmd(["systemctl", "enable", "--now", "netsight-updater.path"], check=False)
+    print("✓ Updater web Netsight aktif lewat systemd path.")
+    return True
+
+
+def cmd_install_updater(args: argparse.Namespace) -> int:
+    require_root()
+    install_host_updater(Path(args.dir))
+    return 0
+
+
 def cmd_install(args: argparse.Namespace) -> int:
     require_root()
     install_dir = Path(args.dir)
@@ -1010,6 +1098,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         )
         (install_dir / ".current_version").write_text(app_ver + "\n", encoding="utf-8")
 
+        ensure_updater_layout(install_dir)
         compose = build_compose_base_cmd(install_dir, vpn_enabled)
         print("Menjalankan layanan NETSIGHT (prebuilt immutable images)...")
         run_cmd(compose + ["up", "-d", "--no-build"])
@@ -1138,6 +1227,14 @@ def cmd_update(args: argparse.Namespace) -> int:
                 if dst.is_file():
                     shutil.copy2(dst, dst.with_name(dst.name + ".previous"))
                 shutil.copy2(src, dst)
+        for src in (script_root / "scripts" / "netsight-updater.py", script_root / "netsight-updater.py"):
+            if src.is_file():
+                dst = install_dir / "scripts" / "netsight-updater.py"
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                if src.resolve() != dst.resolve():
+                    shutil.copy2(src, dst)
+                break
+        ensure_updater_layout(install_dir)
         defaults_path = install_dir / "env.defaults"
         env_path = install_dir / ".env"
         if defaults_path.is_file() and env_path.is_file():
@@ -1230,6 +1327,7 @@ def cmd_update(args: argparse.Namespace) -> int:
 
         (install_dir / ".previous_version").write_text(current + "\n", encoding="utf-8")
         (install_dir / ".current_version").write_text(target + "\n", encoding="utf-8")
+        install_host_updater(install_dir)
         print(f"\n✓ Update berhasil: v{current} -> v{target}")
         if backup_path:
             print(f"  Backup tersimpan di: {backup_path}")
@@ -1457,6 +1555,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_doc = sub.add_parser("doctor", help="Jalankan diagnostik kesehatan instalasi")
     p_doc.set_defaults(func=cmd_doctor)
+
+    p_updater = sub.add_parser("install-updater", help="Pasang updater web terbatas lewat systemd")
+    p_updater.set_defaults(func=cmd_install_updater)
 
     return parser
 

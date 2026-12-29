@@ -27,6 +27,7 @@ class SystemUpdateCheckTest extends TestCase
         Config::set('netsight.updates.enabled', true);
         Config::set('netsight.updates.channel', 'stable');
         Config::set('netsight.updates.releases_url', 'https://central.test/api/v1/releases');
+        Config::set('netsight.updates.github_repo', 'vandiza13/Netsight');
     }
 
     private function createStaff(string $role): StaffNoc
@@ -39,6 +40,16 @@ class SystemUpdateCheckTest extends TestCase
             'is_active' => true,
             'must_change_password' => false,
         ]);
+    }
+
+    private function releaseAssets(string $version): array
+    {
+        $names = ['release-manifest.json', 'SHA256SUMS', "netsight-bundle-{$version}.tar.zst", 'netsight-ctl', 'netsight-updater.py', 'compose.base.yml', 'env.defaults', 'mongo-init.js', 'install.sh'];
+        $assets = [];
+        foreach ($names as $name) {
+            $assets[$name] = "https://central.test/releases/v{$version}/{$name}";
+        }
+        return $assets;
     }
 
     public function test_non_admin_cannot_access_system_version_endpoint(): void
@@ -60,6 +71,7 @@ class SystemUpdateCheckTest extends TestCase
                 'requires_acs_setup' => false,
                 'breaking_changes' => ['Rename old queue'],
                 'changelog_url' => 'javascript:alert(1)',
+                'assets' => $this->releaseAssets('1.10.0'),
             ], 200),
         ]);
 
@@ -84,6 +96,7 @@ class SystemUpdateCheckTest extends TestCase
     {
         Http::fake([
             'https://central.test/api/v1/releases*' => Http::response('Down', 503),
+            'https://api.github.com/repos/vandiza13/Netsight/releases/latest' => Http::response('Down', 503),
         ]);
 
         Sanctum::actingAs($this->createStaff('ADMIN'));
@@ -113,6 +126,7 @@ class SystemUpdateCheckTest extends TestCase
             'https://central.test/api/v1/releases*' => Http::response([
                 'version' => '1.9.1',
                 'changelog_url' => 'https://docs.vandiza.com/1.9.1',
+                'assets' => $this->releaseAssets('1.9.1'),
             ], 200),
         ]);
 
@@ -139,5 +153,50 @@ class SystemUpdateCheckTest extends TestCase
             ]);
 
         Http::assertNothingSent();
+    }
+
+    public function test_admin_can_queue_update_once_and_non_admin_cannot(): void
+    {
+        $dir = sys_get_temp_dir() . '/netsight-updater-test-' . uniqid();
+        mkdir($dir . '/queue', 0770, true);
+        Config::set('netsight.updates.updater_dir', $dir);
+        Http::fake([
+            'https://central.test/api/v1/releases*' => Http::response([
+                'version' => '1.10.0',
+                'min_from_version' => '1.9.0',
+                'assets' => $this->releaseAssets('1.10.0'),
+            ], 200),
+        ]);
+
+        Sanctum::actingAs($this->createStaff('TIER_2'));
+        $this->postJson('/api/system/update', ['confirm_version' => '1.10.0'])->assertStatus(403);
+
+        Sanctum::actingAs($this->createStaff('ADMIN'));
+        $this->postJson('/api/system/update', ['confirm_version' => '1.10.0'])
+            ->assertStatus(202)
+            ->assertJson(['target_version' => '1.10.0']);
+        $this->assertFileExists($dir . '/queue/request.json');
+        $request = json_decode(file_get_contents($dir . '/queue/request.json'), true);
+        $this->assertSame('1.10.0', $request['target_version']);
+        $this->assertArrayNotHasKey('command', $request);
+
+        $this->postJson('/api/system/update', ['confirm_version' => '1.10.0'])->assertStatus(409);
+        $this->getJson('/api/system/update/status')->assertOk()->assertJsonPath('update_status.state', 'queued');
+    }
+
+    public function test_update_rejects_wrong_confirmed_version(): void
+    {
+        $dir = sys_get_temp_dir() . '/netsight-updater-test-' . uniqid();
+        mkdir($dir . '/queue', 0770, true);
+        Config::set('netsight.updates.updater_dir', $dir);
+        Http::fake([
+            'https://central.test/api/v1/releases*' => Http::response([
+                'version' => '1.10.0',
+                'assets' => $this->releaseAssets('1.10.0'),
+            ], 200),
+        ]);
+        Sanctum::actingAs($this->createStaff('ADMIN'));
+        $this->postJson('/api/system/update', ['confirm_version' => '9.9.9'])->assertStatus(422);
+        $this->assertFileDoesNotExist($dir . '/queue/request.json');
     }
 }

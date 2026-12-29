@@ -230,7 +230,7 @@ xwIDAQAB
     |--------------------------------------------------------------------------
     | Release Update Check (Read-Only Notification for Self-Hosted Admins)
     |--------------------------------------------------------------------------
-    | Tidak melakukan auto-exec update; hanya mengecek metadata rilis terbaru
+    | Update web hanya menulis antrean terstruktur ke host updater terbatas;
     | dan fail-graceful pada instalasi air-gapped / LAN tertutup.
     */
     'updates' => [
@@ -238,6 +238,8 @@ xwIDAQAB
         'channel' => env('NETSIGHT_UPDATE_CHANNEL', 'stable'),
         'releases_url' => env('NETSIGHT_RELEASES_URL', ''),
         'cache_ttl_minutes' => (int) env('NETSIGHT_UPDATE_CACHE_MINUTES', 1440),
+        'github_repo' => env('NETSIGHT_GITHUB_REPO', 'vandiza13/Netsight'),
+        'updater_dir' => env('NETSIGHT_UPDATER_DIR', '/run/netsight-updater'),
     ],
 
 ];

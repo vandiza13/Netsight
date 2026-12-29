@@ -79,6 +79,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, requiresAdmin: true, transition: 'slide' },
   },
   {
+    path: '/system',
+    name: 'System',
+    component: () => import('../pages/SystemPage.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, transition: 'slide' },
+  },
+  {
     path: '/profile',
     name: 'Profile',
     component: () => import('../pages/ProfilePage.vue'),
