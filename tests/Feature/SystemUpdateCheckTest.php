@@ -86,7 +86,7 @@ class SystemUpdateCheckTest extends TestCase
                 'requires_vpn_restart' => true,
                 'requires_acs_setup' => false,
                 'breaking_changes' => ['Rename old queue'],
-                'changelog_url' => null,
+                'changelog_url' => 'https://netsight.xyz/changelog#v1.10.0',
                 'update_command' => 'sudo netsight-ctl update',
                 'check_status' => 'ok',
             ]);
@@ -125,7 +125,7 @@ class SystemUpdateCheckTest extends TestCase
         Http::fake([
             'https://central.test/api/v1/releases*' => Http::response([
                 'version' => '1.9.1',
-                'changelog_url' => 'https://docs.vandiza.com/1.9.1',
+                'changelog_url' => 'https://netsight.xyz/changelog#v1.9.1',
                 'assets' => $this->releaseAssets('1.9.1'),
             ], 200),
         ]);
@@ -135,7 +135,7 @@ class SystemUpdateCheckTest extends TestCase
         $this->getJson('/api/system/version?refresh=1')->assertJson([
             'latest_version' => '1.9.1',
             'update_available' => true,
-            'changelog_url' => 'https://docs.vandiza.com/1.9.1',
+            'changelog_url' => 'https://netsight.xyz/changelog#v1.9.1',
         ]);
     }
 

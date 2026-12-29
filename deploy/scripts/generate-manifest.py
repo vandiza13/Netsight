@@ -51,7 +51,7 @@ def build_manifest(args: argparse.Namespace) -> dict:
             "genieacs": args.genieacs_image,
         },
         "changelog_url": args.changelog_url
-        or f"https://github.com/vandiza13/Netsight/releases/tag/v{args.version.lstrip('v')}",
+        or f"https://netsight.xyz/changelog#v{args.version.lstrip('v')}",
     }
 
     if args.offline_bundle:

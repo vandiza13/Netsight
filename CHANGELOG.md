@@ -9,6 +9,10 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.12] - 2026-12-29
+
+- **[FIXED]** Tautan changelog kini ke https://netsight.xyz/changelog, bukan GitHub.
+
 ## [1.10.11] - 2026-12-29
 
 - **[FIXED]** Rate limit halaman Sistem kini terpisah per endpoint (cek versi 30/menit, status 120/menit, update 10/menit) dan tidak lagi berbagi bucket dengan route lain. Pesan batas percobaan berbahasa Indonesia dan menyebut waktu coba lagi.
