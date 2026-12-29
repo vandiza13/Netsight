@@ -188,7 +188,8 @@ class VpnSubnetAndScriptTest extends TestCase
         $this->assertSame('wireguard', $res['protocol']);
         $this->assertSame('RouterOS v7+', $res['target_ros']);
         $this->assertEmpty($res['warnings']);
-        $this->assertStringContainsString('/interface/wireguard/add name=wg-netsight mtu=1420 private-key="' . $keys['private_key'] . '"', $res['script']);
+        $this->assertSame(13231, $res['listen_port']);
+        $this->assertStringContainsString('/interface/wireguard/add name=wg-netsight listen-port=13231 mtu=1420 private-key="' . $keys['private_key'] . '"', $res['script']);
         $this->assertTrue($res['valid']);
         $this->assertStringContainsString('/interface/wireguard/peers/add interface=wg-netsight public-key="' . $serverKeys['public_key'] . '"', $res['script']);
         $this->assertStringContainsString('preshared-key="' . $keys['preshared_key'] . '"', $res['script']);
@@ -305,5 +306,40 @@ class VpnSubnetAndScriptTest extends TestCase
         $peer->wg_preshared_key = '';
         $this->expectException(\InvalidArgumentException::class);
         $this->service->generateRouterOsScript($peer, ['wg_server_public_key' => $keys['public_key']]);
+    }
+
+    public function test_wireguard_script_custom_listen_port_and_validation(): void
+    {
+        $keys = $this->service->generateWireguardKeypair();
+        $serverKeys = $this->service->generateWireguardKeypair();
+        $peer = VpnPeer::create([
+            'name' => 'POP-CustomPort',
+            'protocol' => 'wireguard',
+            'assigned_ip' => '10.10.70.2',
+            'wg_public_key' => $keys['public_key'],
+            'wg_private_key' => $keys['private_key'],
+            'wg_preshared_key' => $keys['preshared_key'],
+            'wg_listen_port' => 51821,
+            'mtu' => 1420,
+        ]);
+
+        $res = $this->service->generateRouterOsScript($peer, [
+            'wg_server_public_key' => $serverKeys['public_key'],
+            'wg_port' => 51820,
+        ]);
+        $this->assertSame(51821, $res['listen_port']);
+        $this->assertStringContainsString('listen-port=51821', $res['script']);
+        // Endpoint port server tetap terpisah dari listen port client.
+        $this->assertStringContainsString('endpoint-port=51820', $res['script']);
+
+        foreach ([0, 65536] as $badPort) {
+            $peer->wg_listen_port = $badPort;
+            try {
+                $this->service->generateRouterOsScript($peer, ['wg_server_public_key' => $serverKeys['public_key']]);
+                $this->fail("Listen port {$badPort} seharusnya ditolak");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('1 sampai 65535', $e->getMessage());
+            }
+        }
     }
 }

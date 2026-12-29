@@ -9,6 +9,10 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.16] - 2026-12-29
+
+- **[ADDED]** Listen port WireGuard di MikroTik kini bisa dipilih per peer (1 sampai 65535, default 13231 sesuai default RouterOS, berbeda dari endpoint server 51820 dan Zabbix 10050/10051). Script memakai listen-port pilihan; bila MikroTik sudah punya WireGuard lain, pilih port berbeda.
+
 ## [1.10.15] - 2026-12-29
 
 - **[FIXED]** Script WireGuard MikroTik tidak lagi berisi placeholder atau key non-canonical yang ditolak RouterOS dengan "failure: invalid public key". Key server, private, dan preshared divalidasi canonical 44 karakter; peer WireGuard baru dan rotasi ditolak 422 bila service VPN belum aktif atau public key server tidak valid.

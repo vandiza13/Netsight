@@ -439,6 +439,22 @@
             </div>
           </div>
 
+          <div v-if="form.protocol === 'wireguard'" class="form-group">
+            <label>Listen Port WireGuard di MikroTik</label>
+            <input
+              type="number"
+              v-model.number="form.wg_listen_port"
+              class="form-input"
+              min="1"
+              max="65535"
+              required
+            />
+            <small class="form-help">
+              Port interface WireGuard di MikroTik ini, bukan port server Netsight.
+              Bila MikroTik sudah punya WireGuard lain, pilih port berbeda.
+            </small>
+          </div>
+
           <div class="form-group">
             <label>Kaitkan ke Router Netsight (Opsional)</label>
             <select v-model="form.router_id" class="form-input">
@@ -505,6 +521,7 @@
                 {{ scriptData?.target_ros || (scriptPeer.protocol === 'wireguard' ? 'RouterOS v7+' : 'RouterOS v6.43+') }}
               </span>
               <span class="font-mono">IP Tunnel: <strong>{{ scriptPeer.assigned_ip }}</strong></span>
+              <span v-if="scriptData?.listen_port" class="font-mono">Listen Port: <strong>{{ scriptData.listen_port }}</strong></span>
             </div>
           </div>
           <button class="btn btn-secondary btn-sm" @click="closeScriptModal">Tutup</button>
@@ -574,6 +591,7 @@ interface VpnPeerItem {
   ovpn_peer_ip: string | null
   remote_subnets: string[] | null
   wg_public_key: string | null
+  wg_listen_port?: number | null
   ovpn_username: string | null
   mtu: number
   is_enabled: boolean
@@ -603,6 +621,7 @@ interface ScriptPayload {
   warnings: string[]
   valid?: boolean
   critical_warnings?: string[]
+  listen_port?: number
 }
 
 const sidebarOpen = ref(false)
@@ -651,6 +670,7 @@ const form = reactive({
   auto_apply_router_host: false,
   remote_subnets_text: '',
   mtu: 1420,
+  wg_listen_port: 13231,
   notes: '',
 })
 
@@ -772,6 +792,7 @@ function openAddModal() {
   form.auto_apply_router_host = false
   form.remote_subnets_text = ''
   form.mtu = status.default_mtu || 1420
+  form.wg_listen_port = 13231
   form.notes = ''
   formError.value = ''
   showFormModal.value = true
@@ -786,6 +807,7 @@ function openEditModal(peer: VpnPeerItem) {
   form.auto_apply_router_host = false
   form.remote_subnets_text = (peer.remote_subnets || []).join('\n')
   form.mtu = peer.mtu || 1420
+  form.wg_listen_port = peer.wg_listen_port || 13231
   form.notes = peer.notes || ''
   formError.value = ''
   showFormModal.value = true
@@ -803,6 +825,10 @@ function parseSubnetsInput(text: string): string[] {
 }
 
 async function submitPeerForm() {
+  if (form.protocol === 'wireguard' && (!Number.isInteger(form.wg_listen_port) || form.wg_listen_port < 1 || form.wg_listen_port > 65535)) {
+    formError.value = 'Listen port WireGuard harus 1 sampai 65535.'
+    return
+  }
   submitting.value = true
   formError.value = ''
   const remote_subnets = parseSubnetsInput(form.remote_subnets_text)
@@ -815,6 +841,7 @@ async function submitPeerForm() {
         auto_apply_router_host: form.auto_apply_router_host,
         remote_subnets,
         mtu: form.mtu,
+        wg_listen_port: form.protocol === 'wireguard' ? form.wg_listen_port : null,
         notes: form.notes || null,
       })
       closeFormModal()
@@ -828,6 +855,7 @@ async function submitPeerForm() {
         auto_apply_router_host: form.auto_apply_router_host,
         remote_subnets,
         mtu: form.mtu,
+        wg_listen_port: form.protocol === 'wireguard' ? form.wg_listen_port : null,
         notes: form.notes || null,
       })
       const createdPeer: VpnPeerItem = res.data?.data

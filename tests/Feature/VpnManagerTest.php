@@ -280,4 +280,28 @@ class VpnManagerTest extends TestCase
             ->getJson("/api/vpn/peers/{$peer->id}/script")
             ->assertStatus(422);
     }
+
+    public function test_wireguard_listen_port_custom_saved_and_range_validated(): void
+    {
+        $this->mockHealthyVpnAgent();
+
+        $res = $this->actingAs($this->admin)->postJson('/api/vpn/peers', [
+            'name' => 'POP-Custom Listen',
+            'protocol' => 'wireguard',
+            'wg_listen_port' => 51821,
+        ]);
+        $res->assertStatus(201)
+            ->assertJsonPath('data.wg_listen_port', 51821)
+            ->assertJsonPath('script.listen_port', 51821);
+        $this->assertStringContainsString('listen-port=51821', $res->json('script.script'));
+
+        foreach ([0, 65536] as $badPort) {
+            $this->actingAs($this->admin)->postJson('/api/vpn/peers', [
+                'name' => 'POP-Bad Port',
+                'protocol' => 'wireguard',
+                'wg_listen_port' => $badPort,
+            ])->assertStatus(422);
+        }
+        $this->assertDatabaseCount('vpn_peers', 1);
+    }
 }
