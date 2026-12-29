@@ -615,7 +615,7 @@ jobs:
               APP_IMAGE="$APP_REF" WEB_IMAGE="$WEB_REF" docker compose up -d --no-build app caddy
             else
               echo "Mode legacy terdeteksi — melakukan swap atomik folder public..."
-              docker run --rm --user root -v "/var/www/netsight:/mnt" "$WEB_REF" sh -c "rm -rf /mnt/public.new /mnt/public.old && cp -r /var/www/html/public /mnt/public.new && chown -R 82:82 /mnt/public.new && chmod -R 755 /mnt/public.new"
+              docker run --rm --entrypoint sh --user root -v "/var/www/netsight:/mnt" "$WEB_REF" -c "rm -rf /mnt/public.new /mnt/public.old && cp -r /var/www/html/public /mnt/public.new && chown -R 82:82 /mnt/public.new && chmod -R 755 /mnt/public.new"
               if [ -d public ]; then mv public public.old; fi
               mv public.new public
               docker compose up -d --no-build --force-recreate app caddy
@@ -645,7 +645,7 @@ jobs:
               exit 1
             fi
             trap - ERR
-            docker run --rm --user root -v "/var/www/netsight:/mnt" "$WEB_REF" sh -c "rm -rf /mnt/public.old" || true
+            docker run --rm --entrypoint sh --user root -v "/var/www/netsight:/mnt" "$WEB_REF" -c "rm -rf /mnt/public.old" || true
             echo "Deploy VPS A v${APP_VER} selesai dan healthcheck lulus."
 
   # ---------------------------------------------------------------------------
@@ -716,10 +716,10 @@ jobs:
                 APP_IMAGE="$APP_REF" WEB_IMAGE="$WEB_REF" docker compose up -d --no-build app web
               else
                 echo "Tenant $name masih memakai mode legacy — swap atomik folder public (disarankan migrasi ke docker-compose.tenant-immutable.yml)."
-                docker run --rm --user root -v "$tenant_dir:/mnt" "$WEB_REF" sh -c "rm -rf /mnt/public.new /mnt/public.old && cp -r /var/www/html/public /mnt/public.new && chown -R 82:82 /mnt/public.new && chmod -R 755 /mnt/public.new"
+                docker run --rm --entrypoint sh --user root -v "$tenant_dir:/mnt" "$WEB_REF" -c "rm -rf /mnt/public.new /mnt/public.old && cp -r /var/www/html/public /mnt/public.new && chown -R 82:82 /mnt/public.new && chmod -R 755 /mnt/public.new"
                 if [ -d public ]; then mv public public.old; fi
                 mv public.new public
-                docker run --rm --user root -v "$tenant_dir:/mnt" "$WEB_REF" sh -c "rm -rf /mnt/public.old"
+                docker run --rm --entrypoint sh --user root -v "$tenant_dir:/mnt" "$WEB_REF" -c "rm -rf /mnt/public.old"
                 APP_IMAGE="$APP_REF" docker compose up -d --force-recreate --no-build app
               fi
 
