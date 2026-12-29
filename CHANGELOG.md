@@ -9,6 +9,11 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.2] - 2026-12-29
+
+### Host Updater Instalasi Baru
+- **[FIXED]** Instalasi baru kini memasang systemd path host updater, dan tombol Update Sekarang hanya aktif bila host updater benar benar terpasang.
+
 ## [1.10.1] - 2026-12-29
 
 ### Installer Publik

@@ -942,8 +942,19 @@ def install_host_updater(install_dir: Path) -> bool:
     service, path_unit = systemd_unit_texts(install_dir)
     Path("/etc/systemd/system/netsight-updater.service").write_text(service, encoding="utf-8")
     Path("/etc/systemd/system/netsight-updater.path").write_text(path_unit, encoding="utf-8")
-    run_cmd(["systemctl", "daemon-reload"], check=False)
-    run_cmd(["systemctl", "enable", "--now", "netsight-updater.path"], check=False)
+    if run_cmd(["systemctl", "daemon-reload"], check=False).returncode != 0:
+        print("! systemd daemon-reload gagal; tombol Update Sekarang belum aktif.")
+        return False
+    if run_cmd(["systemctl", "enable", "--now", "netsight-updater.path"], check=False).returncode != 0:
+        print("! netsight-updater.path gagal diaktifkan; tombol Update Sekarang belum aktif.")
+        return False
+    marker = install_dir / "updater" / "host-updater.installed"
+    marker.write_text(str(install_dir.resolve()) + chr(10), encoding="utf-8")
+    try:
+        os.chown(marker, 0, 82)
+        os.chmod(marker, 0o640)
+    except OSError:
+        pass
     print("✓ Updater web Netsight aktif lewat systemd path.")
     return True
 
@@ -1102,6 +1113,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         (install_dir / ".current_version").write_text(app_ver + "\n", encoding="utf-8")
 
         ensure_updater_layout(install_dir)
+        install_host_updater(install_dir)
         compose = build_compose_base_cmd(install_dir, vpn_enabled)
         print("Menjalankan layanan NETSIGHT (prebuilt immutable images)...")
         run_cmd(compose + ["up", "-d", "--no-build"])

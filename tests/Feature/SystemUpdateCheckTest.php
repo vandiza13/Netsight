@@ -159,6 +159,7 @@ class SystemUpdateCheckTest extends TestCase
     {
         $dir = sys_get_temp_dir() . '/netsight-updater-test-' . uniqid();
         mkdir($dir . '/queue', 0770, true);
+        file_put_contents($dir . '/host-updater.installed', $dir);
         Config::set('netsight.updates.updater_dir', $dir);
         Http::fake([
             'https://central.test/api/v1/releases*' => Http::response([
@@ -188,6 +189,7 @@ class SystemUpdateCheckTest extends TestCase
     {
         $dir = sys_get_temp_dir() . '/netsight-updater-test-' . uniqid();
         mkdir($dir . '/queue', 0770, true);
+        file_put_contents($dir . '/host-updater.installed', $dir);
         Config::set('netsight.updates.updater_dir', $dir);
         Http::fake([
             'https://central.test/api/v1/releases*' => Http::response([
