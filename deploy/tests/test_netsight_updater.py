@@ -63,6 +63,21 @@ class NetsightUpdaterTest(unittest.TestCase):
             self.assertEqual(status["state"], "succeeded")
             self.assertEqual(status["current_version"], "1.10.0")
 
+    def test_legacy_layout_uses_env_version_and_skips_standard_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            install = Path(tmp)
+            (install / "docker-compose.yml").write_text("services: {}\n")
+            (install / ".env").write_text("APP_VERSION=1.10.3\n")
+            worker = updater.Updater(install)
+            self.assertTrue(worker.is_legacy())
+            self.assertEqual(worker.current_version(), "1.10.3")
+            stage = install / "stage"; stage.mkdir()
+            for name in updater.TOOLKIT_FILES:
+                (stage / name).write_text(name)
+            worker.install_toolkit(stage)
+            self.assertTrue((install / "scripts/netsight-updater.py").is_file())
+            self.assertFalse((install / "compose.base.yml").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

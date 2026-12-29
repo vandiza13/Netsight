@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import gzip
 import shutil
 import subprocess
 import sys
@@ -158,11 +159,17 @@ class Updater:
         with self.log_path.open("a", encoding="utf-8") as handle:
             handle.write(f"{now_iso()} [{state}] {message}\n")
 
+    def is_legacy(self) -> bool:
+        return (self.install_dir / "docker-compose.yml").is_file() and not (self.install_dir / "compose.base.yml").is_file()
+
     def current_version(self) -> str:
         marker = self.install_dir / ".current_version"
         if marker.is_file():
             return marker.read_text(encoding="utf-8").strip().lstrip("v")
         env = load_env(self.install_dir / ".env.images")
+        if env.get("APP_VERSION"):
+            return env["APP_VERSION"].lstrip("v")
+        env = load_env(self.install_dir / ".env")
         return env.get("APP_VERSION", "0.0.0").lstrip("v")
 
     def resolve_github_release(self, target: str) -> dict[str, Any]:
@@ -260,11 +267,14 @@ class Updater:
         replacements = {
             "netsight-ctl": scripts / "netsight-ctl",
             "netsight-updater.py": scripts / "netsight-updater.py",
-            "compose.base.yml": self.install_dir / "compose.base.yml",
-            "env.defaults": self.install_dir / "env.defaults",
-            "mongo-init.js": self.install_dir / "docker" / "mongo-init.js",
-            "install.sh": self.install_dir / "install.sh",
         }
+        if not self.is_legacy():
+            replacements.update({
+                "compose.base.yml": self.install_dir / "compose.base.yml",
+                "env.defaults": self.install_dir / "env.defaults",
+                "mongo-init.js": self.install_dir / "docker" / "mongo-init.js",
+                "install.sh": self.install_dir / "install.sh",
+            })
         for name, destination in replacements.items():
             destination.parent.mkdir(parents=True, exist_ok=True)
             if destination.is_file():
@@ -272,7 +282,8 @@ class Updater:
             shutil.copy2(stage / name, destination)
         os.chmod(scripts / "netsight-ctl", 0o755)
         os.chmod(scripts / "netsight-updater.py", 0o755)
-        os.chmod(self.install_dir / "install.sh", 0o755)
+        if not self.is_legacy():
+            os.chmod(self.install_dir / "install.sh", 0o755)
         link = Path("/usr/local/bin/netsight-ctl")
         try:
             if link.exists() or link.is_symlink():
@@ -325,6 +336,98 @@ class Updater:
         if return_code != 0:
             raise RuntimeError("netsight-ctl update gagal. Rollback otomatis sudah dicoba oleh netsight-ctl.")
 
+
+    def _run(self, command: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(command, cwd=self.install_dir, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=check)
+
+    def _legacy_health(self) -> bool:
+        env = load_env(self.install_dir / ".env")
+        url = env.get("NETSIGHT_LEGACY_HEALTH_URL", "http://127.0.0.1:8080/up")
+        host = env.get("NETSIGHT_LEGACY_HEALTH_HOST", "netsight.vandiza.com")
+        for _ in range(30):
+            result = subprocess.run(
+                ["curl", "-fsS", "--max-time", "5", "-H", f"Host: {host}", url],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+            )
+            if result.returncode == 0:
+                return True
+            time.sleep(2)
+        return False
+
+    def run_legacy_update(self, bundle: Path, manifest: dict[str, Any], target: str) -> None:
+        images = manifest.get("images") if isinstance(manifest.get("images"), dict) else {}
+        app_ref = str(images.get("app", "")).split("@")[0]
+        web_ref = str(images.get("web", "")).split("@")[0]
+        if not app_ref.endswith(f":{target}") or not web_ref.endswith(f":{target}"):
+            raise RuntimeError("Image rilis tidak cocok dengan versi target")
+
+        backup = self.root / "backups" / f"{datetime.now(timezone.utc):%Y%m%d%H%M%S}-v{target}"
+        backup.mkdir(parents=True, exist_ok=False)
+        os.chmod(backup, 0o700)
+        self.set_status("backing_up", "Membuat backup", progress_percent=62)
+        dump = subprocess.Popen(
+            ["docker", "compose", "exec", "-T", "db", "pg_dump", "-U", "netsight", "netsight"],
+            cwd=self.install_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        assert dump.stdout is not None
+        with gzip.open(backup / "database.sql.gz", "wb") as handle:
+            shutil.copyfileobj(dump.stdout, handle)
+        if dump.wait() != 0:
+            raise RuntimeError("Backup database gagal")
+        for name in ("docker-compose.yml", ".env", ".current_version"):
+            source = self.install_dir / name
+            if source.is_file():
+                shutil.copy2(source, backup / name)
+        previous = self._run(["docker", "inspect", "netsight-app", "--format", "{{.Image}}"]).stdout.strip()
+        (backup / "previous_app_image.txt").write_text(previous + "\n", encoding="utf-8")
+
+        self.set_status("updating", "Memuat paket update", progress_percent=70)
+        if shutil.which("zstd") is None:
+            raise RuntimeError("zstd belum terpasang di server")
+        zstd = subprocess.Popen(["zstd", "-dc", str(bundle)], stdout=subprocess.PIPE)
+        load = subprocess.Popen(["docker", "load"], stdin=zstd.stdout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        assert zstd.stdout is not None
+        zstd.stdout.close()
+        load_out, _ = load.communicate()
+        if zstd.wait() != 0 or load.returncode != 0:
+            raise RuntimeError("Gagal memuat image update: " + load_out[-300:])
+
+        public = self.install_dir / "public"
+        public_new = self.install_dir / "public.new"
+        public_old = self.install_dir / "public.old"
+        try:
+            self._run(["docker", "tag", app_ref, "netsight-app:latest"])
+            self._run([
+                "docker", "run", "--rm", "--entrypoint", "sh", "--user", "root",
+                "-v", f"{self.install_dir}:/mnt", web_ref, "-c",
+                "rm -rf /mnt/public.new /mnt/public.old && cp -r /var/www/html/public /mnt/public.new && chown -R 82:82 /mnt/public.new && chmod -R 755 /mnt/public.new",
+            ])
+            if public.exists():
+                os.replace(public, public_old)
+            os.replace(public_new, public)
+            self.set_status("restarting", "Menyalakan versi baru", progress_percent=82)
+            self._run(["docker", "compose", "up", "-d", "--no-build", "--force-recreate", "app", "caddy"])
+            self._run(["docker", "compose", "exec", "-T", "app", "php", "artisan", "optimize:clear"])
+            self._run(["docker", "compose", "exec", "-T", "app", "php", "artisan", "migrate", "--force"])
+            self._run(["docker", "compose", "exec", "-T", "app", "php", "artisan", "queue:restart"], check=False)
+            if not self._legacy_health():
+                raise RuntimeError("Healthcheck gagal")
+        except Exception:
+            self.set_status("restarting", "Memulihkan versi lama", progress_percent=90)
+            if previous:
+                self._run(["docker", "tag", previous, "netsight-app:latest"], check=False)
+            if public_old.exists():
+                failed = self.install_dir / "public.failed"
+                shutil.rmtree(failed, ignore_errors=True)
+                if public.exists():
+                    os.replace(public, failed)
+                os.replace(public_old, public)
+            self._run(["docker", "compose", "up", "-d", "--no-build", "--force-recreate", "app", "caddy"], check=False)
+            self._legacy_health()
+            raise
+        (self.install_dir / ".current_version").write_text(target + "\n", encoding="utf-8")
+        shutil.rmtree(public_old, ignore_errors=True)
+
     def process(self) -> int:
         self.ensure_layout()
         request_path = self.queue / "request.json"
@@ -357,7 +460,7 @@ class Updater:
                     "progress_percent": 1,
                 }
                 self.set_status("checking", "Memvalidasi rilis terbaru", progress_percent=2)
-                stage, bundle, _manifest = self.prepare_release(target)
+                stage, bundle, manifest = self.prepare_release(target)
                 self.install_toolkit(stage)
                 # Refresh systemd units from the newly verified toolkit.
                 subprocess.run(
@@ -366,7 +469,10 @@ class Updater:
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
-                self.run_update(stage, bundle)
+                if self.is_legacy():
+                    self.run_legacy_update(bundle, manifest, target)
+                else:
+                    self.run_update(stage, bundle)
                 new_version = self.current_version()
                 if new_version != target:
                     raise RuntimeError(f"Update selesai tetapi versi terbaca v{new_version}, bukan v{target}")

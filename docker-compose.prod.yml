@@ -18,6 +18,7 @@ services:
       - ./storage/logs:/var/www/html/storage/logs
       - ./storage/app/geoip:/var/www/html/storage/app/geoip:ro # Mount MMDB locally
       - vpn_sock:/run/netsight-vpn
+      - ./updater:/run/netsight-updater
     depends_on:
       db:
         condition: service_healthy

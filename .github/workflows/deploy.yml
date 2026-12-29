@@ -644,6 +644,39 @@ jobs:
               rollback
               exit 1
             fi
+            echo "Pasang host updater legacy dan perbaiki egress cek rilis..."
+            mkdir -p scripts updater/queue updater/logs updater/downloads
+            docker cp netsight-app:/var/www/html/deploy/scripts/netsight-ctl scripts/netsight-ctl
+            docker cp netsight-app:/var/www/html/deploy/scripts/netsight-updater.py scripts/netsight-updater.py
+            chmod 755 scripts/netsight-ctl scripts/netsight-updater.py
+            printf '%s\n' "$APP_VER" > .current_version
+            python3 - <<'PY'
+            from pathlib import Path
+            p = Path('docker-compose.yml')
+            s = p.read_text()
+            if './updater:/run/netsight-updater' not in s:
+                needle = '      - ./public:/var/www/html/public\n'
+                if needle not in s:
+                    raise SystemExit('volume public app tidak ditemukan di compose legacy')
+                s = s.replace(needle, needle + '      - ./updater:/run/netsight-updater\n', 1)
+                p.write_text(s)
+            PY
+            python3 scripts/netsight-ctl --dir /var/www/netsight install-updater
+            test -f updater/host-updater.installed
+            systemctl is-active --quiet netsight-updater.path
+            NET_ID="$(docker network inspect netsight_netsight --format '{{.Id}}' | cut -c1-12)"
+            BRIDGE="br-${NET_ID}"
+            iptables -C DOCKER-USER -i "$BRIDGE" -o eth0 -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER 1 -i "$BRIDGE" -o eth0 -j ACCEPT
+            iptables -C DOCKER-USER -o "$BRIDGE" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER 2 -o "$BRIDGE" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+            docker compose up -d --no-build --force-recreate app
+            HEALTH_OK=false
+            for i in $(seq 1 15); do
+              if curl -fsS -H "Host: netsight.vandiza.com" http://127.0.0.1:8080/up >/dev/null 2>&1; then HEALTH_OK=true; break; fi
+              sleep 2
+            done
+            if [ "$HEALTH_OK" != "true" ]; then echo "Healthcheck gagal sesudah pasang updater"; rollback; exit 1; fi
+            docker compose exec -T app curl -fsS --connect-timeout 5 --max-time 10 https://install-netsight.vandiza.com/latest.json >/dev/null
+            echo "Host updater aktif dan cek rilis dari container lulus."
             trap - ERR
             docker run --rm --entrypoint sh --user root -v "/var/www/netsight:/mnt" "$WEB_REF" -c "rm -rf /mnt/public.old" || true
             echo "Deploy VPS A v${APP_VER} selesai dan healthcheck lulus."

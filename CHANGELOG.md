@@ -9,6 +9,12 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.4] - 2026-12-29
+
+- Halaman Sistem ringkas: versi, status, Check for Update, Update Sekarang.
+- Host updater mendukung layout legacy VPS A dengan backup, healthcheck, dan rollback.
+- Deploy VPS A memasang updater dan memperbaiki egress container untuk cek rilis.
+
 ## [1.10.3] - 2026-12-29
 
 ### Deploy VPS A

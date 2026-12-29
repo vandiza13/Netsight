@@ -906,7 +906,7 @@ NoNewPrivileges=false
 PrivateTmp=true
 ProtectHome=true
 ProtectSystem=full
-ReadWritePaths={install} /usr/local/bin /etc/systemd/system
+ReadWritePaths={install} /usr/local/bin /etc/systemd/system /run/docker.sock /var/run/docker.sock
 TimeoutStartSec=2h
 
 [Install]
