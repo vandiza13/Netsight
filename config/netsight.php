@@ -236,7 +236,7 @@ xwIDAQAB
     'updates' => [
         'enabled' => filter_var(env('NETSIGHT_UPDATE_CHECK_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
         'channel' => env('NETSIGHT_UPDATE_CHANNEL', 'stable'),
-        'releases_url' => env('NETSIGHT_RELEASES_URL', ''),
+        'releases_url' => env('NETSIGHT_RELEASES_URL', 'https://install-netsight.vandiza.com/latest.json'),
         'cache_ttl_minutes' => (int) env('NETSIGHT_UPDATE_CACHE_MINUTES', 1440),
         'github_repo' => env('NETSIGHT_GITHUB_REPO', 'vandiza13/Netsight'),
         'updater_dir' => env('NETSIGHT_UPDATER_DIR', '/run/netsight-updater'),

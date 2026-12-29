@@ -13,7 +13,13 @@ Lihat aturan lengkap di [VERSIONING.md](./VERSIONING.md). Ringkasnya:
 ## 1. Fresh Install
 
 ### A. Paket Rilis Dibantu Operator (jalur client yang didukung)
-Unduh seluruh aset satu versi dari kanal rilis resmi, verifikasi `SHA256SUMS`, lalu jalankan `install.sh` dari folder paket. Jangan memakai one liner publik lama sebelum distribusi terkendali dan endpoint manifest Central dinyatakan siap.
+Paket publik resmi berada di `https://install-netsight.vandiza.com`. Installer satu baris mengunduh bundle versi terbaru dan memverifikasi `SHA256SUMS` sebelum menjalankan `netsight-ctl`. Lisensi sah tetap wajib untuk aktivasi.
+
+```bash
+curl -sSL https://install-netsight.vandiza.com/install.sh | sudo bash
+# atau langsung dengan lisensi:
+curl -sSL https://install-netsight.vandiza.com/install.sh | sudo bash -s -- "LICENSE_KEY"
+```
 
 Untuk panel publik dengan domain yang DNS A recordnya sudah mengarah ke IP publik statis server:
 ```bash

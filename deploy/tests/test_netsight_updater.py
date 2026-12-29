@@ -43,6 +43,26 @@ class NetsightUpdaterTest(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     updater.Updater(install).resolve_github_release("1.10.0")
 
+    def test_process_success_writes_succeeded_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            install = Path(tmp)
+            (install / ".current_version").write_text("1.9.8\n")
+            queue = install / "updater/queue"
+            queue.mkdir(parents=True)
+            (queue / "request.json").write_text(json.dumps({
+                "request_id": "request-5678",
+                "target_version": "1.10.0",
+                "command": "rm -rf /",
+            }))
+            worker = updater.Updater(install)
+            stage = install / "stage"
+            stage.mkdir()
+            with patch.object(worker, "prepare_release", return_value=(stage, stage / "bundle.tar.zst", {})),                  patch.object(worker, "install_toolkit"),                  patch.object(worker, "run_update", side_effect=lambda *_: (install / ".current_version").write_text("1.10.0\n")),                  patch.object(updater.subprocess, "run"):
+                self.assertEqual(worker.process(), 0)
+            status = json.loads((install / "updater/status.json").read_text())
+            self.assertEqual(status["state"], "succeeded")
+            self.assertEqual(status["current_version"], "1.10.0")
+
 
 if __name__ == "__main__":
     unittest.main()

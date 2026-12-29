@@ -487,7 +487,7 @@ jobs:
           VPN_VER="${{ needs.build.outputs.vpn_version }}"
           BUNDLE_ARGS=""
           if [[ -f "dist/netsight-bundle-${APP_VER}.tar.zst" ]]; then
-            BUNDLE_ARGS="--offline-bundle dist/netsight-bundle-${APP_VER}.tar.zst --offline-bundle-url https://github.com/vandiza13/Netsight/releases/download/v${APP_VER}/netsight-bundle-${APP_VER}.tar.zst"
+            BUNDLE_ARGS="--offline-bundle dist/netsight-bundle-${APP_VER}.tar.zst --offline-bundle-url https://install-netsight.vandiza.com/netsight-bundle-${APP_VER}.tar.zst"
           fi
 
           python3 deploy/scripts/generate-manifest.py \
@@ -513,7 +513,19 @@ jobs:
             --checksum-file dist/mongo-init.js \
             --checksum-file dist/install.sh
 
+          python3 - <<'PYEOF'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("dist/release-manifest.json").read_text())
+          version = manifest["version"]
+          base = "https://install-netsight.vandiza.com"
+          names = ["release-manifest.json", "SHA256SUMS", f"netsight-bundle-{version}.tar.zst", "netsight-ctl", "netsight-updater.py", "compose.base.yml", "env.defaults", "compose.override.example.yml", "mongo-init.js", "install.sh"]
+          latest = {**manifest, "source": "public", "assets": {name: f"{base}/{name}" for name in names}}
+          Path("dist/latest.json").write_text(json.dumps(latest, indent=2) + "\n")
+          PYEOF
+
           cat dist/release-manifest.json
+          cat dist/latest.json
           cat dist/SHA256SUMS
 
       - name: Upload Release Artifacts

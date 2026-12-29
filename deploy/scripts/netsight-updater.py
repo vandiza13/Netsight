@@ -188,12 +188,12 @@ class Updater:
     def resolve_central_release(self, target: str) -> dict[str, Any] | None:
         env = load_env(self.install_dir / ".env")
         channel = env.get("NETSIGHT_UPDATE_CHANNEL", "stable")
-        url = env.get("NETSIGHT_RELEASES_URL", "").strip()
-        if not url:
+        url = env.get("NETSIGHT_RELEASES_URL", "").strip() or "https://install-netsight.vandiza.com/latest.json"
+        if False:
             central = env.get("NETSIGHT_CENTRAL_URL", "https://central.vandiza.com").rstrip("/")
             url = f"{central}/api/v1/releases?channel={channel}"
         headers = {}
-        if env.get("LICENSE_KEY"):
+        if env.get("LICENSE_KEY") and not url.endswith("/latest.json"):
             headers["X-License-Key"] = env["LICENSE_KEY"]
         try:
             payload = json.loads(http_get(url, headers=headers, timeout=10))
@@ -207,7 +207,7 @@ class Updater:
         required = ["release-manifest.json", "SHA256SUMS", f"netsight-bundle-{target}.tar.zst", *TOOLKIT_FILES]
         if any(not str(assets.get(name, "")).startswith("https://") for name in required):
             return None
-        return {"version": target, "assets": {str(k): str(v) for k, v in assets.items()}, "source": "central"}
+        return {"version": target, "assets": {str(k): str(v) for k, v in assets.items()}, "source": "public" if url.endswith("/latest.json") else "central"}
 
     def prepare_release(self, target: str) -> tuple[Path, Path, dict[str, Any]]:
         release = self.resolve_central_release(target) or self.resolve_github_release(target)
