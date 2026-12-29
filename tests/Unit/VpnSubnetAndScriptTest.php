@@ -120,7 +120,7 @@ class VpnSubnetAndScriptTest extends TestCase
             'protocol' => 'wireguard',
             'assigned_ip' => '10.10.70.2',
             'remote_subnets' => ['192.168.100.0/24'],
-            'wg_public_key' => 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
+            'wg_public_key' => 'k75Uc7k/4XlWTrU8m+QGU2vfJGlgIfUM4qxLe6BJtIw=',
         ]);
 
         // Rejects overlap with another peer's remote subnet
@@ -177,8 +177,9 @@ class VpnSubnetAndScriptTest extends TestCase
             'mtu' => 1420,
         ]);
 
+        $serverKeys = $this->service->generateWireguardKeypair();
         $res = $this->service->generateRouterOsScript($peer, [
-            'wg_server_public_key' => 'ServerPubKey1234567890123456789012345678901=',
+            'wg_server_public_key' => $serverKeys['public_key'],
             'wg_server_ip' => '10.10.70.1',
             'wg_prefix' => 24,
             'wg_port' => 51820,
@@ -188,7 +189,8 @@ class VpnSubnetAndScriptTest extends TestCase
         $this->assertSame('RouterOS v7+', $res['target_ros']);
         $this->assertEmpty($res['warnings']);
         $this->assertStringContainsString('/interface/wireguard/add name=wg-netsight mtu=1420 private-key="' . $keys['private_key'] . '"', $res['script']);
-        $this->assertStringContainsString('public-key="ServerPubKey1234567890123456789012345678901="', $res['script']);
+        $this->assertTrue($res['valid']);
+        $this->assertStringContainsString('/interface/wireguard/peers/add interface=wg-netsight public-key="' . $serverKeys['public_key'] . '"', $res['script']);
         $this->assertStringContainsString('preshared-key="' . $keys['preshared_key'] . '"', $res['script']);
         $this->assertStringContainsString('endpoint-address=203.0.113.55 endpoint-port=51820 allowed-address=10.10.70.1/32 persistent-keepalive=25s', $res['script']);
         $this->assertStringContainsString('/ip/address/add address=10.10.70.2/24 interface=wg-netsight', $res['script']);
@@ -230,5 +232,78 @@ class VpnSubnetAndScriptTest extends TestCase
         $this->assertStringNotContainsString('comp-lzo', $res['script']);
         $this->assertStringNotContainsString('protocol=tcp', $res['script']);
         $this->assertLessThan(4096, strlen($res['script']));
+    }
+
+    public function test_wireguard_key_validation_requires_canonical_44_char_base64(): void
+    {
+        $keys = $this->service->generateWireguardKeypair();
+        $this->assertTrue(VpnManagerService::isValidWireguardKey($keys['private_key']));
+        $this->assertTrue(VpnManagerService::isValidWireguardKey($keys['public_key']));
+        $this->assertTrue(VpnManagerService::isValidWireguardKey($keys['preshared_key']));
+        $this->assertTrue(VpnManagerService::isValidWireguardKey('  ' . $keys['public_key'] . '  '));
+
+        $valid = $keys['public_key'];
+        $this->assertFalse(VpnManagerService::isValidWireguardKey(null));
+        $this->assertFalse(VpnManagerService::isValidWireguardKey(''));
+        $this->assertFalse(VpnManagerService::isValidWireguardKey('<SERVER_WG_PUBLIC_KEY>'));
+        $this->assertFalse(VpnManagerService::isValidWireguardKey(substr($valid, 0, 43))); // 43 karakter
+        $this->assertFalse(VpnManagerService::isValidWireguardKey($valid . 'A')); // 45 karakter
+        $this->assertFalse(VpnManagerService::isValidWireguardKey(substr($valid, 0, 43) . 'A')); // tanpa padding
+        // Non-canonical: 44 karakter tetapi re-encode tidak sama (kasus fake key lama)
+        $this->assertFalse(VpnManagerService::isValidWireguardKey('ServerPubKey1234567890123456789012345678901='));
+        $this->assertFalse(VpnManagerService::isValidWireguardKey('DEMOServerPublicKeyWireGuard2026NetsightVpn='));
+    }
+
+    public function test_wireguard_script_fails_closed_on_invalid_keys(): void
+    {
+        $keys = $this->service->generateWireguardKeypair();
+        $peer = VpnPeer::create([
+            'name' => 'POP-FailClosed',
+            'protocol' => 'wireguard',
+            'assigned_ip' => '10.10.70.2',
+            'wg_public_key' => $keys['public_key'],
+            'wg_private_key' => $keys['private_key'],
+            'wg_preshared_key' => $keys['preshared_key'],
+            'mtu' => 1420,
+        ]);
+
+        foreach (['<SERVER_WG_PUBLIC_KEY>', '', 'ServerPubKey1234567890123456789012345678901='] as $badServerKey) {
+            try {
+                $this->service->generateRouterOsScript($peer, ['wg_server_public_key' => $badServerKey]);
+                $this->fail("Script seharusnya ditolak untuk server key: {$badServerKey}");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('tidak valid', $e->getMessage());
+            }
+        }
+
+        // Tanpa health sama sekali (agent mati) juga ditolak, bukan placeholder.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->service->generateRouterOsScript($peer, []);
+    }
+
+    public function test_wireguard_script_fails_closed_on_invalid_peer_keys(): void
+    {
+        $keys = $this->service->generateWireguardKeypair();
+        $peer = VpnPeer::create([
+            'name' => 'POP-BadPeerKey',
+            'protocol' => 'wireguard',
+            'assigned_ip' => '10.10.70.3',
+            'wg_public_key' => $keys['public_key'],
+            'wg_private_key' => 'bukan-key',
+            'wg_preshared_key' => $keys['preshared_key'],
+            'mtu' => 1420,
+        ]);
+
+        try {
+            $this->service->generateRouterOsScript($peer, ['wg_server_public_key' => $keys['public_key']]);
+            $this->fail('Script seharusnya ditolak untuk private key invalid');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('Private key', $e->getMessage());
+        }
+
+        $peer->wg_private_key = $keys['private_key'];
+        $peer->wg_preshared_key = '';
+        $this->expectException(\InvalidArgumentException::class);
+        $this->service->generateRouterOsScript($peer, ['wg_server_public_key' => $keys['public_key']]);
     }
 }

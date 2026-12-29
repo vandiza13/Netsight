@@ -8,7 +8,7 @@ Lihat aturan lengkap di [VERSIONING.md](./VERSIONING.md). Ringkasnya:
 - **`MAJOR` (`1.x.x`):** Perubahan arsitektur besar atau *breaking change* yang tidak kompatibel mundur.
 - **`MINOR` (`1.X.0`):** Penambahan **fitur baru** (contoh: `1.9.0 → 1.10.0`).
 - **`PATCH` (`1.x.X`):** Perbaikan bug (*patching*) atau penyempurnaan pada fitur yang sudah ada (contoh: `1.9.0 → 1.9.1`).
-- Baseline rilis immutable resmi dimulai dari **`v1.9.0`** (sinkron dengan file `VERSION`, merekam sejarah `v1.0.0`–`v1.9.0`). Image `netsight-vpn` memiliki versi sendiri di `docker/vpn/VERSION` (`1.0.0`).
+- Baseline rilis immutable resmi dimulai dari **`v1.9.0`** (sinkron dengan file `VERSION`, merekam sejarah `v1.0.0`–`v1.9.0`). Image `netsight-vpn` memiliki versi sendiri di `docker/vpn/VERSION` (`1.0.1`).
 
 ## 1. Fresh Install
 

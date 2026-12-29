@@ -18,7 +18,7 @@ NETSIGHT mengikuti standar **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** mulai 
 ## 2. Pemisahan Versi `netsight-app` vs `netsight-vpn`
 
 - **Aplikasi (`app` + `web`):** diatur lewat file root `VERSION` (saat ini **`1.9.0`**).
-- **Container VPN (`netsight-vpn`):** diatur terpisah lewat `docker/vpn/VERSION` (saat ini **`1.0.0`**).
+- **Container VPN (`netsight-vpn`):** diatur terpisah lewat `docker/vpn/VERSION` (saat ini **`1.0.1`**).
   - Jangan menaikkan `docker/vpn/VERSION` kecuali ada perubahan di dalam `docker/vpn/**`.
   - Efeknya: rilis rutin `v1.9.1`, `v1.10.0`, dst. **tidak pernah** me-rebuild atau me-restart tunnel WireGuard/OpenVPN klien.
 

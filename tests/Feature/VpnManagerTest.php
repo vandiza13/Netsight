@@ -13,6 +13,7 @@ use Vandiza\NetsightCore\Models\AuditLog;
 use Vandiza\NetsightCore\Models\Router;
 use Vandiza\NetsightCore\Models\StaffNoc;
 use Vandiza\NetsightCore\Models\VpnPeer;
+use Vandiza\NetsightCore\Services\VpnManagerService;
 
 class VpnManagerTest extends TestCase
 {
@@ -103,8 +104,28 @@ class VpnManagerTest extends TestCase
         $this->actingAs($this->admin)->getJson('/api/vpn/peers')->assertStatus(200);
     }
 
+    private function mockHealthyVpnAgent(): void
+    {
+        $serverKeys = (new VpnManagerService())->generateWireguardKeypair();
+        $mock = \Mockery::mock(VpnManagerService::class)->makePartial();
+        $mock->shouldReceive('getAgentHealth')->andReturn([
+            'ok' => true,
+            'wg_up' => true,
+            'ovpn_up' => true,
+            'wg_server_public_key' => $serverKeys['public_key'],
+            'wg_server_ip' => '10.10.70.1',
+            'wg_prefix' => 24,
+            'wg_port' => 51820,
+            'ovpn_server_ip' => '10.10.60.1',
+            'ovpn_port' => 1194,
+        ]);
+        $this->app->instance(VpnManagerService::class, $mock);
+    }
+
     public function test_admin_full_lifecycle_wireguard_and_openvpn_peers_with_encrypted_storage_and_clean_audit(): void
     {
+        $this->mockHealthyVpnAgent();
+
         // 1. Create WireGuard (ROS v7+) peer linked to router with auto_apply_router_host
         $wgRes = $this->actingAs($this->admin)->postJson('/api/vpn/peers', [
             'name' => 'POP-Pusat WG',
@@ -221,5 +242,42 @@ class VpnManagerTest extends TestCase
             ->assertStatus(200);
         $this->assertDatabaseMissing('vpn_peers', ['id' => $ovpnPeerId]);
         $this->assertNotNull(AuditLog::where('action', 'REVOKE_VPN_PEER')->first());
+    }
+
+    public function test_wireguard_store_script_and_rotate_fail_closed_when_agent_offline(): void
+    {
+        // Agent mati (socket tidak ada): peer WireGuard tidak boleh dibuat,
+        // karena scriptnya pasti ditolak MikroTik (invalid public key).
+        $this->actingAs($this->admin)->postJson('/api/vpn/peers', [
+            'name' => 'POP-Offline WG',
+            'protocol' => 'wireguard',
+        ])->assertStatus(422);
+        $this->assertDatabaseCount('vpn_peers', 0);
+
+        $keys = (new VpnManagerService())->generateWireguardKeypair();
+        $peer = VpnPeer::create([
+            'name' => 'POP-Existing WG',
+            'protocol' => 'wireguard',
+            'assigned_ip' => '10.10.70.2',
+            'wg_public_key' => $keys['public_key'],
+            'wg_private_key' => $keys['private_key'],
+            'wg_preshared_key' => $keys['preshared_key'],
+            'mtu' => 1420,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/vpn/peers/{$peer->id}/script")
+            ->assertStatus(422);
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/vpn/peers/{$peer->id}/rotate-credentials")
+            ->assertStatus(422);
+        $this->assertSame($keys['public_key'], $peer->fresh()->wg_public_key);
+
+        // Sandbox demo tidak boleh memberi script dengan key palsu.
+        $this->actingAs($this->admin)
+            ->withHeader('X-Demo-Schema', 'demo_test')
+            ->getJson("/api/vpn/peers/{$peer->id}/script")
+            ->assertStatus(422);
     }
 }

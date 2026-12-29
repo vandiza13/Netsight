@@ -54,7 +54,7 @@ OVPN_CONF_FILE = os.path.join(OVPN_DIR, "server.conf")
 
 SYNC_LOCK = threading.Lock()
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9._\-]{2,64}$")
-WG_KEY_RE = re.compile(r"^[A-Za-z0-9+/]{42,44}={0,2}$")
+WG_KEY_RE = re.compile(r"^[A-Za-z0-9+/]{43}=$")
 
 
 def get_env_network_config() -> Dict[str, Any]:
@@ -143,23 +143,74 @@ def read_expected_token() -> str:
     return ensure_api_token()
 
 
+def is_valid_wg_key(key: Any) -> bool:
+    """Canonical WireGuard key: 44 char base64, satu '=' akhir, decode 32 byte,
+    re-encode sama persis. RouterOS menolak key non-canonical."""
+    if not isinstance(key, str):
+        return False
+    key = key.strip()
+    if len(key) != 44 or not WG_KEY_RE.match(key):
+        return False
+    try:
+        raw = base64.b64decode(key, validate=True)
+    except Exception:
+        return False
+    return len(raw) == 32 and base64.b64encode(raw).decode("ascii") == key
+
+
+def _read_key_file(path: str) -> str:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def _backup_invalid_key_file(path: str) -> None:
+    if os.path.isfile(path):
+        stamp = time.strftime("%Y%m%d%H%M%S")
+        backup = f"{path}.invalid-{stamp}.bak"
+        try:
+            os.replace(path, backup)
+            os.chmod(backup, 0o600)
+        except OSError:
+            pass
+
+
+def _write_key_file(path: str, key: str, mode: int) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(key + "\n")
+    os.chmod(path, mode)
+
+
 def ensure_wg_keys() -> Tuple[str, str]:
     os.makedirs(WG_DIR, exist_ok=True)
-    if not os.path.isfile(WG_PRIV_FILE) or not os.path.isfile(WG_PUB_FILE):
-        priv = run_cmd(["wg", "genkey"]).stdout.strip()
-        pub = run_cmd(["wg", "pubkey"], input_data=priv + "\n").stdout.strip()
-        with open(WG_PRIV_FILE, "w", encoding="utf-8") as f:
-            f.write(priv + "\n")
-        os.chmod(WG_PRIV_FILE, 0o600)
-        with open(WG_PUB_FILE, "w", encoding="utf-8") as f:
-            f.write(pub + "\n")
-        os.chmod(WG_PUB_FILE, 0o644)
-        return priv, pub
+    priv = _read_key_file(WG_PRIV_FILE)
+    pub = _read_key_file(WG_PUB_FILE)
 
-    with open(WG_PRIV_FILE, "r", encoding="utf-8") as f:
-        priv = f.read().strip()
-    with open(WG_PUB_FILE, "r", encoding="utf-8") as f:
-        pub = f.read().strip()
+    if is_valid_wg_key(priv):
+        # Private valid tidak pernah diganti diam-diam. Public diturunkan ulang
+        # bila invalid atau tidak cocok, file lama dibackup dulu.
+        derived_pub = run_cmd(["wg", "pubkey"], input_data=priv + "\n").stdout.strip()
+        if not is_valid_wg_key(derived_pub):
+            raise RuntimeError("wg pubkey menghasilkan public key tidak valid")
+        if pub != derived_pub:
+            if pub:
+                _backup_invalid_key_file(WG_PUB_FILE)
+            _write_key_file(WG_PUB_FILE, derived_pub, 0o644)
+        return priv, derived_pub
+
+    # Private hilang atau invalid: backup dulu, baru generate pasangan baru.
+    if priv:
+        _backup_invalid_key_file(WG_PRIV_FILE)
+    if pub:
+        _backup_invalid_key_file(WG_PUB_FILE)
+    priv = run_cmd(["wg", "genkey"]).stdout.strip()
+    pub = run_cmd(["wg", "pubkey"], input_data=priv + "\n").stdout.strip()
+    if not is_valid_wg_key(priv) or not is_valid_wg_key(pub):
+        raise RuntimeError("wg genkey menghasilkan key tidak valid")
+    _write_key_file(WG_PRIV_FILE, priv, 0o600)
+    _write_key_file(WG_PUB_FILE, pub, 0o644)
     return priv, pub
 
 
@@ -356,13 +407,13 @@ def validate_peer_record(peer: Dict[str, Any]) -> Dict[str, Any]:
 
     if proto == "wireguard":
         pub = str(peer.get("wg_public_key", "")).strip()
-        if not WG_KEY_RE.match(pub):
+        if not is_valid_wg_key(pub):
             raise ValueError("Invalid WireGuard public key format")
         cleaned["wg_public_key"] = pub
 
         psk = str(peer.get("wg_preshared_key", "") or "").strip()
         if psk:
-            if not WG_KEY_RE.match(psk):
+            if not is_valid_wg_key(psk):
                 raise ValueError("Invalid WireGuard preshared key format")
             cleaned["wg_preshared_key"] = psk
     else:
@@ -716,6 +767,8 @@ class VpnApiHandler(http.server.BaseHTTPRequestHandler):
                 priv = run_cmd(["wg", "genkey"]).stdout.strip()
                 pub = run_cmd(["wg", "pubkey"], input_data=priv + "\n").stdout.strip()
                 psk = run_cmd(["wg", "genpsk"]).stdout.strip()
+                if not (is_valid_wg_key(priv) and is_valid_wg_key(pub) and is_valid_wg_key(psk)):
+                    raise RuntimeError("wg menghasilkan keypair tidak valid")
                 self._send_json(200, {
                     "private_key": priv,
                     "public_key": pub,

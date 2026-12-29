@@ -46,7 +46,7 @@
             </p>
             <pre class="vpn-banner__cmd font-mono">docker compose -f docker-compose.onpremise.yml --profile vpn up -d --build</pre>
             <small class="vpn-banner__hint">
-              Peer tetap bisa dibuat sekarang dan otomatis tersinkron saat service VPN aktif.
+              Peer WireGuard baru bisa dibuat setelah service VPN aktif, supaya script MikroTik valid.
             </small>
           </div>
         </section>
@@ -534,11 +534,12 @@
         </div>
 
         <div v-if="loadingScript" class="loading-state">Memuat script RouterOS...</div>
+        <div v-else-if="scriptError" class="alert alert-error">{{ scriptError }}</div>
         <template v-else-if="scriptData">
           <div class="script-box">
             <div class="script-box__header">
               <span>Paste ke Winbox &rarr; New Terminal</span>
-              <button class="btn btn-primary btn-sm" @click="copyScript">
+              <button class="btn btn-primary btn-sm" @click="copyScript" :disabled="!canCopyScript">
                 {{ scriptCopied ? 'Tersalin' : 'Copy Script' }}
               </button>
             </div>
@@ -600,6 +601,8 @@ interface ScriptPayload {
   script: string
   instructions: string[]
   warnings: string[]
+  valid?: boolean
+  critical_warnings?: string[]
 }
 
 const sidebarOpen = ref(false)
@@ -658,6 +661,13 @@ const scriptData = ref<ScriptPayload | null>(null)
 const scriptPublicHost = ref('')
 const loadingScript = ref(false)
 const scriptCopied = ref(false)
+const scriptError = ref('')
+const canCopyScript = computed(() =>
+  !!scriptData.value?.script
+  && scriptData.value.valid !== false
+  && !(scriptData.value.critical_warnings && scriptData.value.critical_warnings.length > 0)
+  && !scriptError.value
+)
 
 useAndroidBack(showFormModal, () => {
   showFormModal.value = false
@@ -831,6 +841,7 @@ async function submitPeerForm() {
         scriptData.value = createdScript
         scriptPublicHost.value = status.public_host || ''
         scriptCopied.value = false
+        scriptError.value = ''
         showScriptModal.value = true
       }
     }
@@ -846,19 +857,24 @@ async function openScriptModal(peer: VpnPeerItem) {
   scriptPublicHost.value = status.public_host || ''
   scriptData.value = null
   scriptCopied.value = false
+  scriptError.value = ''
   showScriptModal.value = true
   await loadPeerScript(peer.id, scriptPublicHost.value)
 }
 
 async function loadPeerScript(peerId: number, publicHost: string) {
   loadingScript.value = true
+  scriptError.value = ''
   try {
     const params = publicHost.trim() ? { public_host: publicHost.trim() } : {}
     const res = await api.get(`/vpn/peers/${peerId}/script`, { params })
     scriptData.value = res.data?.data || null
+    if (!scriptData.value?.script) {
+      scriptError.value = 'Script tidak tersedia.'
+    }
   } catch (err: any) {
-    error.value = err?.response?.data?.message || 'Gagal memuat script RouterOS.'
-    showScriptModal.value = false
+    scriptData.value = null
+    scriptError.value = err?.response?.data?.message || 'Gagal memuat script RouterOS.'
   } finally {
     loadingScript.value = false
   }
@@ -874,7 +890,7 @@ function closeScriptModal() {
 }
 
 async function copyScript() {
-  if (!scriptData.value?.script) return
+  if (!canCopyScript.value || !scriptData.value?.script) return
   await navigator.clipboard.writeText(scriptData.value.script)
   scriptCopied.value = true
   setTimeout(() => {
@@ -910,6 +926,7 @@ async function rotatePeerCredentials(peer: VpnPeerItem) {
       scriptData.value = res.data.script
       scriptPublicHost.value = status.public_host || ''
       scriptCopied.value = false
+      scriptError.value = ''
       showScriptModal.value = true
     }
   } catch (err: any) {

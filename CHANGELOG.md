@@ -9,6 +9,12 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.15] - 2026-12-29
+
+- **[FIXED]** Script WireGuard MikroTik tidak lagi berisi placeholder atau key non-canonical yang ditolak RouterOS dengan "failure: invalid public key". Key server, private, dan preshared divalidasi canonical 44 karakter; peer WireGuard baru dan rotasi ditolak 422 bila service VPN belum aktif atau public key server tidak valid.
+- **[FIXED]** Agent VPN memvalidasi key server saat start, menurunkan ulang public key dari private yang valid, dan membackup file key invalid sebelum perbaikan. Image VPN naik ke 1.0.1.
+- **[FIXED]** Tombol Copy Script nonaktif bila script tidak valid; mode demo tidak lagi memberi script dengan key palsu.
+
 ## [1.10.14] - 2026-12-29
 
 - **[FIXED]** Horizon environment `demo` kini punya supervisor, worker demo benar-benar jalan.
