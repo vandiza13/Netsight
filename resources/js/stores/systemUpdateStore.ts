@@ -18,6 +18,7 @@ export interface UpdateInfo {
   channel: string
   latest_version: string | null
   update_available: boolean
+  update_block_reason?: string | null
   update_compatible: boolean
   min_from_version: string | null
   requires_vpn_restart: boolean
@@ -52,6 +53,7 @@ export const useSystemUpdateStore = defineStore('systemUpdate', {
         && this.info.check_status === 'ok'
         && this.info.update_compatible
         && this.info.updater_available
+        && !this.info.update_block_reason
         && !this.isUpdating
         && !this.starting
     },

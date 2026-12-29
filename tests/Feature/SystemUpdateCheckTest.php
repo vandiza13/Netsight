@@ -201,4 +201,48 @@ class SystemUpdateCheckTest extends TestCase
         $this->postJson('/api/system/update', ['confirm_version' => '9.9.9'])->assertStatus(422);
         $this->assertFileDoesNotExist($dir . '/queue/request.json');
     }
+
+    public function test_real_admin_can_queue_update_on_demo_instance_but_sandbox_cannot(): void
+    {
+        $dir = sys_get_temp_dir() . '/netsight-updater-test-' . uniqid();
+        mkdir($dir . '/queue', 0770, true);
+        file_put_contents($dir . '/host-updater.installed', $dir);
+        Config::set('netsight.updates.updater_dir', $dir);
+        Config::set('netsight.demo_mode', true);
+        Http::fake([
+            'https://central.test/api/v1/releases*' => Http::response([
+                'version' => '1.10.0',
+                'assets' => $this->releaseAssets('1.10.0'),
+            ], 200),
+        ]);
+
+        Sanctum::actingAs($this->createStaff('ADMIN'));
+        $this->withHeader('X-Demo-Schema', 'demo_test')
+            ->postJson('/api/system/update', ['confirm_version' => '1.10.0'])
+            ->assertStatus(403);
+        $this->assertFileDoesNotExist($dir . '/queue/request.json');
+
+        $this->withoutHeader('X-Demo-Schema')
+            ->postJson('/api/system/update', ['confirm_version' => '1.10.0'])
+            ->assertStatus(202);
+        $this->assertFileExists($dir . '/queue/request.json');
+    }
+
+    public function test_missing_updater_mount_reports_block_reason(): void
+    {
+        Config::set('netsight.updates.updater_dir', sys_get_temp_dir() . '/netsight-updater-missing-' . uniqid());
+        Http::fake([
+            'https://central.test/api/v1/releases*' => Http::response([
+                'version' => '1.10.0',
+                'assets' => $this->releaseAssets('1.10.0'),
+            ], 200),
+        ]);
+
+        Sanctum::actingAs($this->createStaff('ADMIN'));
+        $this->getJson('/api/system/version')->assertOk()->assertJson([
+            'update_available' => true,
+            'updater_available' => false,
+            'update_block_reason' => 'Host updater belum terhubung ke aplikasi.',
+        ]);
+    }
 }

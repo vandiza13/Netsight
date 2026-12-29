@@ -379,6 +379,11 @@ select {
   background: var(--accent-hover);
   box-shadow: var(--shadow-glow);
 }
+.ns-btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
 
 .ns-btn--ghost {
   background: transparent;

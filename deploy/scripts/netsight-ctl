@@ -1233,22 +1233,64 @@ def cmd_update(args: argparse.Namespace) -> int:
         if not args.skip_backup:
             backup_path = backup_instance(install_dir, install_dir / "backups", keep=args.keep_backups)
 
-        # 3. Refresh toolkit files supplied beside this netsight-ctl, preserving backups.
-        script_root = Path(__file__).resolve().parent.parent
-        for fname in ("compose.base.yml", "env.defaults"):
-            src = script_root / fname
-            dst = install_dir / fname
-            if src.is_file() and src.resolve() != dst.resolve():
+        # 3. Refresh toolkit files from the verified release staging area.
+        # Manual updates may run netsight-ctl from /usr/local/bin or from a
+        # flat release directory, so do not assume compose files live beside
+        # this script. Search every known staging layout, including the
+        # manifest/bundle directory and updater downloads.
+        script_path = Path(__file__).resolve()
+        candidate_roots = []
+        for value in (args.manifest, args.bundle):
+            if value and not str(value).startswith("http"):
+                candidate_roots.append(Path(value).expanduser().resolve().parent)
+        candidate_roots.extend([
+            install_dir / "updater" / "downloads" / target,
+            install_dir / "releases" / f"v{target}",
+            install_dir / "releases" / target,
+            script_path.parent,
+            script_path.parent.parent,
+            Path.cwd(),
+        ])
+        seen_roots = set()
+        toolkit_sources = {}
+        for root in candidate_roots:
+            key = str(root)
+            if key in seen_roots:
+                continue
+            seen_roots.add(key)
+            for fname in ("compose.base.yml", "env.defaults", "mongo-init.js", "install.sh", "netsight-ctl", "netsight-updater.py"):
+                if fname not in toolkit_sources and (root / fname).is_file():
+                    toolkit_sources[fname] = root / fname
+            nested_updater = root / "scripts" / "netsight-updater.py"
+            if "netsight-updater.py" not in toolkit_sources and nested_updater.is_file():
+                toolkit_sources["netsight-updater.py"] = nested_updater
+            nested_ctl = root / "scripts" / "netsight-ctl"
+            if "netsight-ctl" not in toolkit_sources and nested_ctl.is_file():
+                toolkit_sources["netsight-ctl"] = nested_ctl
+        destinations = {
+            "compose.base.yml": install_dir / "compose.base.yml",
+            "env.defaults": install_dir / "env.defaults",
+            "mongo-init.js": install_dir / "docker" / "mongo-init.js",
+            "install.sh": install_dir / "install.sh",
+            "netsight-ctl": install_dir / "scripts" / "netsight-ctl",
+            "netsight-updater.py": install_dir / "scripts" / "netsight-updater.py",
+        }
+        for fname, dst in destinations.items():
+            src = toolkit_sources.get(fname)
+            if src and src.resolve() != dst.resolve():
+                dst.parent.mkdir(parents=True, exist_ok=True)
                 if dst.is_file():
                     shutil.copy2(dst, dst.with_name(dst.name + ".previous"))
                 shutil.copy2(src, dst)
-        for src in (script_root / "scripts" / "netsight-updater.py", script_root / "netsight-updater.py"):
-            if src.is_file():
-                dst = install_dir / "scripts" / "netsight-updater.py"
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                if src.resolve() != dst.resolve():
-                    shutil.copy2(src, dst)
-                break
+        for executable in (install_dir / "scripts" / "netsight-ctl", install_dir / "scripts" / "netsight-updater.py", install_dir / "install.sh"):
+            if executable.is_file():
+                try:
+                    os.chmod(executable, 0o755)
+                except OSError:
+                    pass
+        compose_text = (install_dir / "compose.base.yml").read_text(encoding="utf-8") if (install_dir / "compose.base.yml").is_file() else ""
+        if "./updater:/run/netsight-updater" not in compose_text:
+            raise RuntimeError("compose.base.yml rilis tidak memuat mount updater; update dibatalkan sebelum container diganti.")
         ensure_updater_layout(install_dir)
         defaults_path = install_dir / "env.defaults"
         env_path = install_dir / ".env"
@@ -1495,6 +1537,27 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             print("! NETSIGHT_PUBLIC_KEY berbeda dari trust anchor resmi; pastikan ini rotasi kunci yang sah.")
         if env.get("GENIEACS_UI_JWT_SECRET") in ("", "netsight_genieacs_secret_key", "change-me-in-env"):
             print("! Peringatan: GENIEACS_UI_JWT_SECRET masih kosong/default.")
+
+    compose_path = install_dir / "compose.base.yml"
+    if compose_path.is_file():
+        compose_text = compose_path.read_text(encoding="utf-8")
+        if "./updater:/run/netsight-updater" in compose_text:
+            print("✓ Compose memuat mount updater.")
+        else:
+            print("✗ Compose tidak memuat mount updater; tombol Update Sekarang akan nonaktif.")
+            issues.append("updater mount missing in compose")
+        if shutil.which("docker"):
+            probe = subprocess.run(
+                ["docker", "exec", "netsight-app", "sh", "-c", "test -f /run/netsight-updater/host-updater.installed && test -d /run/netsight-updater/queue && test -w /run/netsight-updater/queue"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            if probe.returncode == 0:
+                print("✓ Container app melihat host updater dan antrean bisa ditulis.")
+            else:
+                print("✗ Container app tidak melihat host updater atau antrean tidak bisa ditulis.")
+                issues.append("updater mount missing in app container")
 
     if (install_dir / "compose.base.yml").is_file() and shutil.which("docker"):
         healthy, reason = wait_for_health(install_dir, timeout_seconds=5)

@@ -13,6 +13,7 @@
           <p v-if="store.info?.update_available" class="muted">v{{ store.info.latest_version }} tersedia</p>
           <p v-else-if="checkedAtLabel !== '-'" class="muted">Dicek {{ checkedAtLabel }}</p>
           <p v-if="store.error" class="error">{{ store.error }}</p>
+          <p v-else-if="store.info?.update_available && store.info.update_block_reason" class="error">{{ store.info.update_block_reason }}</p>
 
           <div v-if="showProgress" class="progress" role="status" aria-live="polite">
             <div class="progress-head">

@@ -9,6 +9,12 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.8] - 2026-12-29
+
+- **[FIXED]** Update manual kini menyinkronkan compose dan toolkit rilis, termasuk mount host updater, dari folder staging yang benar.
+- **[FIXED]** Tombol Update Sekarang menampilkan alasan bila nonaktif. Admin asli pada instance demo bisa update, sandbox demo tetap ditolak.
+- **[FIXED]** Doctor memeriksa mount host updater di container aplikasi.
+
 ## [1.10.7] - 2026-12-29
 
 - **[FIXED]** Versi default installer dan contoh env kini sinkron dengan rilis aplikasi.
