@@ -9,6 +9,12 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.1] - 2026-12-29
+
+### Installer Publik
+- **[FIXED]** Prompt lisensi, mode, dan domain pada installer satu script kini membaca terminal dengan benar saat script dijalankan lewat pipe curl.
+- **[ADDED]** Script publikasi rilis terverifikasi ke kanal publik install-netsight.vandiza.com.
+
 ## [1.10.0] - 2026-12-29
 
 ### Update dari Web
