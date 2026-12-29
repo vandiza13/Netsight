@@ -1,6 +1,6 @@
 <template>
   <transition name="update-slide">
-    <div v-if="visible && info" class="update-banner" role="status" aria-live="polite">
+    <div v-if="visible && info && !onSystemPage" class="update-banner" role="status" aria-live="polite">
       <div class="update-banner__head">
         <span class="update-banner__badge">Update Tersedia</span>
         <button class="update-banner__close" @click="dismiss" aria-label="Tutup notifikasi update">
@@ -66,6 +66,8 @@ interface UpdateInfo {
 }
 
 const auth = useAuthStore()
+const route = useRoute()
+const onSystemPage = computed(() => route.path === '/system')
 const info = ref<UpdateInfo | null>(null)
 const visible = ref(false)
 const copied = ref(false)
@@ -224,6 +226,10 @@ watch(
 }
 
 .update-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
   font-size: 12px;
 }
 

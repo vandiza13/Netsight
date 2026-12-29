@@ -134,7 +134,25 @@ onUnmounted(() => store.stopPolling())
 </script>
 
 <style scoped>
-.panel { max-width: 640px; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-1); }
+.system-page {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg-primary);
+}
+.dashboard__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dashboard__content {
+  flex: 1;
+  min-width: 0;
+  padding: 28px 32px;
+  overflow-y: auto;
+}
+.panel { width: min(640px, 100%); padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-1); }
 .panel h2 { margin: 0 0 18px; font-size: 24px; }
 .version-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .version-row strong { font-size: 28px; }
@@ -144,7 +162,7 @@ onUnmounted(() => store.stopPolling())
 .version-row span.danger, .error { color: #fca5a5; }
 .muted { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
 .error { margin: 12px 0 0; font-size: 14px; }
-.actions { display: flex; gap: 10px; margin-top: 20px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .actions .ns-btn { min-height: 48px; padding-inline: 18px; }
 .progress { margin-top: 18px; }
 .progress-head { display: flex; justify-content: space-between; color: var(--text-2); font-size: 13px; }
@@ -167,6 +185,7 @@ details a { display: inline-block; margin-top: 12px; color: var(--accent); font-
 .modal-card .warning { margin-top: 8px; color: #fbbf24; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 @media (max-width: 768px) {
+  .dashboard__content { padding: 18px 14px; }
   .panel { padding: 18px; }
   .actions, .modal-actions { flex-direction: column; }
   .actions .ns-btn, .modal-actions .ns-btn { width: 100%; min-height: 48px; }
