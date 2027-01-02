@@ -8,7 +8,7 @@ FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f366835
 RUN apk add --no-cache git \
     && go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7 \
     && xcaddy build v2.11.9 \
-        --with golang.org/x/net@v0.64.0 \
+        --with golang.org/x/net/http2@v0.64.0 \
         --with github.com/klauspost/compress@v1.20.2 \
         --output /usr/bin/caddy
 
