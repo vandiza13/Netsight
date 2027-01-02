@@ -95,9 +95,10 @@ const closeLineModal = () => {
 <style scoped>
 .dashboard {
   display: flex;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100%;
+  min-height: 0;
   background: var(--bg-primary);
+  overflow: hidden;
 }
 
 .dashboard__main {
@@ -105,11 +106,12 @@ const closeLineModal = () => {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 
 .dashboard__content {
-  height: calc(100vh - var(--topbar-height));
-  height: calc(100dvh - var(--topbar-height));
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -137,8 +139,11 @@ const closeLineModal = () => {
 }
 
 @media (max-width: 768px) {
+  .dashboard {
+    padding-bottom: calc(var(--bottom-nav-height) + var(--safe-bottom));
+  }
+
   .dashboard__content.map-page-layout {
-    height: calc(100dvh - var(--topbar-height) - var(--bottom-nav-height) - var(--safe-top) - var(--safe-bottom));
     padding: 0 !important;
     padding-bottom: 0 !important;
   }

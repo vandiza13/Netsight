@@ -1,5 +1,5 @@
 <template>
-  <div id="netsight-app">
+  <div id="netsight-app" :class="{ 'netsight-app--mapping': route.path === '/mapping' }">
     <TrialBanner v-if="showLicenseUi" />
     <router-view v-slot="{ Component, route }">
       <transition :name="(route.meta.transition || 'fade')" mode="out-in">
@@ -42,6 +42,20 @@ const showLicenseUi = computed(() => route.path !== '/login' && route.path !== '
   min-height: 100dvh;
   background: var(--bg-primary);
   color: var(--text-primary);
+}
+
+#netsight-app.netsight-app--mapping {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#netsight-app.netsight-app--mapping > .dashboard {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .fade-enter-active,

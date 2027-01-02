@@ -893,14 +893,19 @@ onBeforeUnmount(() => {
   border-left: 1px solid rgba(34, 211, 238, 0.2);
   box-shadow: -10px 0 30px rgba(0,0,0,0.5);
   z-index: 910;
-  transform: translateX(100%);
-  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateX(calc(100% + 24px));
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.4s;
+  visibility: hidden;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
 }
 
 .monitor-panel.is-open {
   transform: translateX(0);
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .monitor-panel-content {
@@ -1087,7 +1092,7 @@ onBeforeUnmount(() => {
     border-left: none;
     border-top: 1px solid rgba(34, 211, 238, 0.25);
     border-radius: 20px 20px 0 0;
-    transform: translateY(100%);
+    transform: translateY(calc(100% + var(--safe-bottom) + 24px));
     overscroll-behavior: contain;
   }
   .monitor-panel.is-open {

@@ -1,5 +1,5 @@
 <template>
-  <div class="drawer" :class="{ 'drawer--open': !!store.selectedNodeId }">
+  <div class="drawer" :class="{ 'drawer--open': !!store.selectedNodeId }" :aria-hidden="!store.selectedNodeId" :inert="!store.selectedNodeId">
     <div class="sheet-handle mobile-only" />
     <div class="drawer__header">
       <div class="flex items-center gap-3">
@@ -210,14 +210,19 @@ defineEmits(['edit'])
   box-shadow: 0 10px 30px rgba(0,0,0,0.5);
   display: flex;
   flex-direction: column;
-  transform: translateX(-150%);
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transform: translateX(calc(-100% - 32px));
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0.3s;
   z-index: 500;
   overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .drawer--open {
   transform: translateX(0);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .drawer__header {
@@ -451,7 +456,7 @@ defineEmits(['edit'])
     max-height: 68dvh;
     border-radius: 18px 18px 0 0;
     border-bottom: none;
-    transform: translateY(115%);
+    transform: translateY(calc(100% + var(--bottom-nav-height) + var(--safe-bottom) + 24px));
     z-index: 520;
     overscroll-behavior: contain;
   }

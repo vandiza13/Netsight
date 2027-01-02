@@ -9,6 +9,16 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.22] - 2027-01-02
+
+- **[FIXED]** Menu bawah mobile tidak lagi tertutup drawer node Network Topology yang tertutup. Drawer kini benar-benar keluar layar, tidak terlihat, dan tidak menerima sentuhan saat tertutup; menu bawah berada di atas kontrol peta dan sheet node, sedangkan sidebar desktop tetap dipertahankan.
+- **[FIXED]** Halaman Network Topology mengisi sisa tinggi aplikasi secara fullscreen dengan memperhitungkan banner trial, topbar, safe area, dan menu bawah. Pane Leaflet diisolasi agar z-index internal peta tidak menimpa navigasi aplikasi.
+
+## [1.10.21] - 2027-01-02
+
+- **[FIXED]** Socket VPN hidup lebih awal dengan status bootstrapping, DH OpenVPN dibuat paralel, installer dan update menunggu VPN ready sampai 300 detik dengan progress, dan doctor memeriksa socket serta status VPN live.
+- **[FIXED]** Banner dan modal lisensi tidak tampil di login atau onboarding. Sesudah onboarding selesai, dashboard membuka aktivasi dengan tab Trial 30 Hari lebih dulu dan tab Sudah Punya Kunci tetap tersedia.
+
 ## [1.10.20] - 2027-01-02
 
 - **[FIXED]** Install bersih dengan domain tidak lagi gagal health gate karena Caddy menolak directive `log` di dalam `handle`. Handler web dan log kini snippet terpisah, log hanya di level site untuk HTTP fallback, redirect HTTPS, domain HTTPS, dan ACS. Semua varian Caddyfile runtime divalidasi dengan `caddy adapt` dan `caddy validate` di test dan smoke rilis.

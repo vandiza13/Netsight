@@ -278,6 +278,8 @@ onUnmounted(() => {
 <style>
 .map-canvas-container {
   position: relative;
+  isolation: isolate;
+  z-index: 0;
   width: 100%;
   height: 100%;
   background-color: var(--bg-primary);

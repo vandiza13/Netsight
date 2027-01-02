@@ -200,7 +200,8 @@ defineEmits(['edit'])
 .network-list-view {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 200px); /* Fill remaining space */
+  height: 100%;
+  min-height: 0;
   background: var(--surface-1);
   border-radius: 8px;
   overflow: hidden;

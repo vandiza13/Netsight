@@ -409,14 +409,17 @@ async function handleNav(key: string) {
     bottom: 0;
     width: min(290px, 84vw);
     transform: translateX(-100%);
-    transition: transform 0.28s var(--ease);
+    transition: transform 0.28s var(--ease), visibility 0s linear 0.28s;
     z-index: 600;
     pointer-events: none;
+    visibility: hidden;
   }
 
   .sidebar--open {
     transform: translateX(0);
+    transition: transform 0.28s var(--ease), visibility 0s;
     pointer-events: auto;
+    visibility: visible;
   }
 
   .sidebar--open .sidebar__overlay {
