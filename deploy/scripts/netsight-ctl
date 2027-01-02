@@ -149,6 +149,42 @@ def merge_env_defaults(existing_text: str, defaults_text: str) -> Tuple[str, Lis
     return merged, added_keys
 
 
+def resolve_install_license(supplied: str, existing: str) -> str:
+    """License is optional at install; skipping must not erase an existing key."""
+    return (supplied or "").strip() or (existing or "").strip()
+
+
+def machine_fingerprint(paths: Optional[List[Path]] = None) -> str:
+    """Hash stable host identifiers; raw machine identifiers never leave the host."""
+    candidates = paths or [
+        Path("/etc/machine-id"),
+        Path("/var/lib/dbus/machine-id"),
+        Path("/sys/class/dmi/id/product_uuid"),
+        Path("/sys/class/dmi/id/product_serial"),
+    ]
+    values = []
+    for path in candidates:
+        try:
+            value = path.read_text(encoding="utf-8", errors="ignore").strip().lower()
+        except OSError:
+            continue
+        if value and value not in {"none", "not specified", "to be filled by o.e.m."} and value not in values:
+            values.append(value)
+    if not values:
+        return ""
+    return hashlib.sha256(("netsight-machine-v1\0" + "\0".join(values)).encode()).hexdigest()
+
+
+def ensure_machine_fingerprint(text: str, fingerprint: Optional[str] = None) -> str:
+    current = parse_env_text(text).get("NETSIGHT_MACHINE_FINGERPRINT", "").strip().lower()
+    if re.fullmatch(r"[a-f0-9]{64}", current):
+        return text
+    value = (fingerprint if fingerprint is not None else machine_fingerprint()).strip().lower()
+    if not re.fullmatch(r"[a-f0-9]{64}", value):
+        return text
+    return set_env_value(text, "NETSIGHT_MACHINE_FINGERPRINT", value)
+
+
 def ensure_license_public_key(text: str) -> str:
     """Fill missing/empty license trust anchor; preserve an explicitly rotated key."""
     current = parse_env_text(text).get("NETSIGHT_PUBLIC_KEY", "").strip().strip('"').strip("'")
@@ -971,11 +1007,11 @@ def cmd_install(args: argparse.Namespace) -> int:
     install_dir.mkdir(parents=True, exist_ok=True)
 
     with file_lock(install_dir / ".netsight-ctl.lock"):
-        license_key = args.license or ""
-        if not license_key and not args.non_interactive:
-            license_key = input("Masukkan Kunci Lisensi (License Key) Netsight Anda: ").strip()
-        if not license_key:
-            raise RuntimeError("Kunci Lisensi wajib diisi (--license).")
+        supplied_license_key = (args.license or "").strip()
+        if not supplied_license_key and not args.non_interactive:
+            supplied_license_key = input(
+                "Kunci Lisensi Netsight (opsional, tekan Enter untuk skip): "
+            ).strip()
 
         mode = args.mode
         if not mode:
@@ -1012,9 +1048,12 @@ def cmd_install(args: argparse.Namespace) -> int:
         else:
             env_text = defaults_text
 
+        existing_license_key = parse_env_text(env_text).get("LICENSE_KEY", "")
+        license_key = resolve_install_license(supplied_license_key, existing_license_key)
         env_text = set_env_value(env_text, "LICENSE_KEY", license_key)
         env_text = set_env_value(env_text, "VPN_ENABLED", "true" if vpn_enabled else "false")
         env_text = ensure_license_public_key(env_text)
+        env_text = ensure_machine_fingerprint(env_text)
         domain = validate_domain(args.domain or "")
         if not domain and not args.non_interactive:
             domain = validate_domain(input("Domain panel untuk HTTPS (kosongkan untuk LAN HTTP): ").strip())
@@ -1141,6 +1180,11 @@ def cmd_install(args: argparse.Namespace) -> int:
         print(f"  Versi:  v{app_ver}")
         print(f"  Mode:   {'Self-Hosted VPS + VPN' if vpn_enabled else 'On-Premise LAN'}")
         print("  Admin:  admin@netsight.xyz / admin (wajib ganti password saat login pertama)")
+        if license_key:
+            print("  Lisensi: kunci dimasukkan; aktivasi diverifikasi saat dashboard dibuka.")
+        else:
+            print("  Lisensi: belum diaktifkan. Dashboard terkunci sampai kunci trial atau lisensi dimasukkan.")
+            print("  Trial:   https://netsight.xyz/#trial")
     return 0
 
 
@@ -1300,6 +1344,7 @@ def cmd_update(args: argparse.Namespace) -> int:
                 defaults_path.read_text(encoding="utf-8"),
             )
             merged = ensure_license_public_key(merged)
+            merged = ensure_machine_fingerprint(merged)
             env_path.write_text(merged, encoding="utf-8")
             tighten_env_perms(env_path)
             if added:
@@ -1579,7 +1624,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_inst = sub.add_parser("install", help="Fresh install idempotent (tanpa build lokal)")
     p_inst.add_argument("--mode", choices=["lan", "vps-vpn"], default="")
-    p_inst.add_argument("--license", default="")
+    p_inst.add_argument("--license", default="", help="Kunci lisensi opsional; kosongkan untuk aktivasi sesudah install")
     p_inst.add_argument("--manifest", default="")
     p_inst.add_argument("--bundle", default="")
     p_inst.add_argument("--registry", default="")

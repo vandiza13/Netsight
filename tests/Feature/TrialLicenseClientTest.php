@@ -109,6 +109,110 @@ class TrialLicenseClientTest extends TestCase
             ->assertJsonPath('success', true);
     }
 
+
+    public function test_unlicensed_dashboard_features_are_locked_but_activation_is_open(): void
+    {
+        Sanctum::actingAs(StaffNoc::create([
+            'name' => 'Admin',
+            'email' => 'admin@example.test',
+            'password_hash' => Hash::make('StrongPass!123'),
+            'role' => 'ADMIN',
+            'is_active' => true,
+            'must_change_password' => false,
+        ]));
+
+        $this->getJson('/api/routers')
+            ->assertForbidden()
+            ->assertJsonPath('error', 'LICENSE_EXPIRED')
+            ->assertJsonPath('message', 'Netsight sudah terpasang. Masukkan kunci lisensi atau aktifkan trial 30 hari untuk membuka dashboard.');
+
+        $this->getJson('/api/settings/license-check')
+            ->assertForbidden()
+            ->assertJsonPath('status', 'invalid');
+    }
+
+    public function test_dashboard_trial_click_creates_fills_and_activates_license(): void
+    {
+        Config::set('netsight.license.machine_fingerprint', hash('sha256', 'machine-a'));
+        Http::fake([
+            'https://central.test/api/v1/trial-requests' => Http::response([
+                'message' => 'Trial siap.',
+                'license_key' => 'NS-TRIAL-KEY',
+                'expires_after_activation_days' => 30,
+            ], 201),
+            'https://central.test/api/v1/validate-license' => Http::response(
+                $this->signedPayload('NS-TRIAL-KEY'),
+                200
+            ),
+        ]);
+
+        $this->postJson('/api/settings/trial-request', [
+            'business_name' => 'Jaya Net',
+            'whatsapp' => '0812-3456-7890',
+            'email' => 'owner@jaya.net',
+            'website' => '',
+        ])->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('license_key', 'NS-TRIAL-KEY')
+            ->assertJsonPath('license.plan', 'trial');
+
+        $this->assertSame('NS-TRIAL-KEY', trim(File::get(storage_path('app/license.key'))));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/api/v1/trial-requests')
+            && $request['installation_id'] === LicenseGuardMiddleware::installationId()
+            && $request['machine_fingerprint'] === hash('sha256', 'machine-a'));
+
+        $this->getJson('/api/settings/license-check')
+            ->assertOk()
+            ->assertJsonPath('plan', 'trial');
+    }
+
+    public function test_dashboard_trial_duplicate_does_not_unlock_features(): void
+    {
+        Http::fake([
+            'https://central.test/api/v1/trial-requests' => Http::response([
+                'message' => 'Trial sudah pernah dibuat.',
+            ], 409),
+        ]);
+
+        $this->postJson('/api/settings/trial-request', [
+            'business_name' => 'Jaya Net',
+            'whatsapp' => '0812-3456-7890',
+            'email' => 'owner@jaya.net',
+            'website' => '',
+        ])->assertStatus(409)->assertJsonPath('success', false);
+
+        $this->assertFileDoesNotExist(storage_path('app/license.key'));
+        $this->getJson('/api/settings/license-check')->assertForbidden();
+    }
+
+    public function test_paid_license_replaces_active_trial(): void
+    {
+        $this->activate('NS-TRIAL-KEY');
+        $paidPayload = $this->signedPayload('NS-PAID-KEY', [
+            'plan' => 'paid',
+            'expires_at' => null,
+            'max_routers' => 10,
+        ]);
+        $this->refake([
+            'https://central.test/api/v1/validate-license' => Http::response($paidPayload, 200),
+        ]);
+
+        $admin = StaffNoc::create([
+            'name' => 'Admin',
+            'email' => 'admin@example.test',
+            'password_hash' => Hash::make('StrongPass!123'),
+            'role' => 'ADMIN',
+            'is_active' => true,
+            'must_change_password' => false,
+        ]);
+        Sanctum::actingAs($admin);
+
+        $this->postJson('/api/settings/license', ['license_key' => 'NS-PAID-KEY'])
+            ->assertOk()
+            ->assertJsonPath('license.plan', 'paid');
+        $this->assertSame('NS-PAID-KEY', trim(File::get(storage_path('app/license.key'))));
+    }
+
     public function test_installation_id_is_persistent_and_sent_on_activation(): void
     {
         $installationId = LicenseGuardMiddleware::installationId();

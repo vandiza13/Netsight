@@ -23,26 +23,63 @@
           </g>
         </svg>
         
-        <h2 class="title">Lisensi Tidak Valid</h2>
+        <h2 class="title">Aktivasi Lisensi Netsight</h2>
         <p class="message">{{ errorMessage }}</p>
-        
-        <div class="input-group">
-          <label for="license-key">Kunci Lisensi (License Key)</label>
-          <input 
-            type="text" 
-            id="license-key" 
-            v-model="licenseKey" 
-            placeholder="Masukkan kunci lisensi"
-            :disabled="isLoading"
-          />
+
+        <div v-if="trialKey" class="trial-success">
+          <strong>Trial 30 hari aktif.</strong>
+          <p>Simpan kunci ini untuk instalasi ulang atau pindah server.</p>
+          <code>{{ trialKey }}</code>
+          <button class="btn-activate" @click="reloadDashboard">Masuk Dashboard</button>
         </div>
-        
-        <button class="btn-activate" @click="submitLicense" :disabled="!licenseKey || isLoading">
-          <span v-if="!isLoading">Verifikasi & Aktifkan</span>
-          <span v-else>Memverifikasi...</span>
-        </button>
-        
-        <p v-if="submitError" class="submit-error">{{ submitError }}</p>
+
+        <template v-else>
+          <div class="activation-tabs" role="tablist" aria-label="Pilihan aktivasi">
+            <button type="button" :class="{ active: mode === 'license' }" @click="mode = 'license'">Sudah Punya Kunci</button>
+            <button type="button" :class="{ active: mode === 'trial' }" @click="mode = 'trial'">Trial 30 Hari</button>
+          </div>
+
+          <form v-if="mode === 'license'" @submit.prevent="submitLicense">
+            <div class="input-group">
+              <label for="license-key">Kunci Lisensi (License Key)</label>
+              <input
+                type="text"
+                id="license-key"
+                v-model.trim="licenseKey"
+                placeholder="Masukkan kunci lisensi"
+                autocomplete="off"
+                :disabled="isLoading"
+              />
+            </div>
+            <button class="btn-activate" type="submit" :disabled="!licenseKey || isLoading">
+              <span v-if="!isLoading">Verifikasi dan Aktifkan</span>
+              <span v-else>Memverifikasi...</span>
+            </button>
+          </form>
+
+          <form v-else @submit.prevent="submitTrial">
+            <div class="input-group">
+              <label for="trial-business">Nama Usaha</label>
+              <input id="trial-business" v-model.trim="trial.business_name" type="text" autocomplete="organization" maxlength="120" required :disabled="isLoading" />
+            </div>
+            <div class="input-group">
+              <label for="trial-whatsapp">WhatsApp</label>
+              <input id="trial-whatsapp" v-model.trim="trial.whatsapp" type="tel" autocomplete="tel" inputmode="tel" placeholder="08xxxxxxxxxx" maxlength="20" required :disabled="isLoading" />
+            </div>
+            <div class="input-group">
+              <label for="trial-email">Email</label>
+              <input id="trial-email" v-model.trim="trial.email" type="email" autocomplete="email" inputmode="email" placeholder="nama@usaha.com" maxlength="254" required :disabled="isLoading" />
+            </div>
+            <input v-model="trial.website" class="trial-honeypot" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" />
+            <button class="btn-activate" type="submit" :disabled="isLoading">
+              <span v-if="!isLoading">Aktifkan Trial 30 Hari</span>
+              <span v-else>Membuat Trial...</span>
+            </button>
+            <p class="trial-note">Tanpa kartu. Trial mulai saat aktivasi ini berhasil.</p>
+          </form>
+
+          <p v-if="submitError" class="submit-error">{{ submitError }}</p>
+        </template>
 
         <div class="footer-contact">
           <p>Membutuhkan bantuan teknis? Hubungi <strong>Vandiza Tech Support</strong></p>
@@ -68,8 +105,11 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
 
 const isVisible = ref(false)
-const errorMessage = ref('Sistem tidak memiliki lisensi yang valid. Silakan hubungi Administrator.')
+const errorMessage = ref('Netsight sudah terpasang. Masukkan kunci lisensi atau aktifkan trial 30 hari untuk membuka dashboard.')
+const mode = ref<'license' | 'trial'>('license')
 const licenseKey = ref('')
+const trialKey = ref('')
+const trial = ref({ business_name: '', whatsapp: '', email: '', website: '' })
 const isLoading = ref(false)
 const submitError = ref('')
 
@@ -89,21 +129,46 @@ onUnmounted(() => {
   window.removeEventListener('netsight-license-expired', handleLicenseExpired)
 })
 
+const reloadDashboard = () => window.location.reload()
+
 const submitLicense = async () => {
   isLoading.value = true
   submitError.value = ''
-  
+
   try {
     const response = await axios.post('/api/settings/license', {
       license_key: licenseKey.value
     })
-    
+
     if (response.data.success) {
-      // Reload the page completely to reset all states
-      window.location.reload()
+      reloadDashboard()
     }
   } catch (error: any) {
     submitError.value = error.response?.data?.message || 'Gagal menyimpan lisensi. Pastikan lisensi valid.'
+  } finally {
+    isLoading.value = false
+  }
+}
+
+const submitTrial = async () => {
+  isLoading.value = true
+  submitError.value = ''
+
+  try {
+    const response = await axios.post('/api/settings/trial-request', trial.value)
+
+    if (response.data.success && response.data.license_key) {
+      trialKey.value = response.data.license_key
+      errorMessage.value = 'Dashboard siap dibuka.'
+    }
+  } catch (error: any) {
+    const data = error.response?.data
+    if (data?.license_key) {
+      licenseKey.value = data.license_key
+      mode.value = 'license'
+    }
+    const firstError = data?.errors ? Object.values(data.errors).flat()[0] : null
+    submitError.value = firstError || data?.message || 'Trial belum dapat dibuat. Coba lagi sebentar.'
   } finally {
     isLoading.value = false
   }
@@ -244,6 +309,67 @@ const submitLicense = async () => {
   cursor: not-allowed;
   opacity: 0.7;
   transform: none;
+}
+
+.activation-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 24px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.activation-tabs button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary, #94a3b8);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.activation-tabs button.active {
+  background: #3b82f6;
+  color: white;
+}
+
+.trial-note {
+  color: var(--text-secondary, #94a3b8);
+  font-size: 13px;
+  margin: 14px 0 0;
+}
+
+.trial-honeypot {
+  position: absolute;
+  left: -9999px;
+  opacity: 0;
+}
+
+.trial-success {
+  text-align: left;
+  padding: 18px;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  border-radius: 10px;
+  background: rgba(34, 197, 94, 0.08);
+}
+
+.trial-success p {
+  color: var(--text-secondary, #94a3b8);
+  line-height: 1.5;
+}
+
+.trial-success code {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-bottom: 18px;
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  color: #e2e8f0;
 }
 
 .submit-error {

@@ -214,6 +214,31 @@ class NetsightCtlUnitTests(unittest.TestCase):
         missing = ctl.ensure_license_public_key("APP_ENV=production\n")
         self.assertIn("NETSIGHT_PUBLIC_KEY=", missing)
 
+    def test_install_license_is_optional_and_skip_preserves_existing_key(self):
+        self.assertEqual(ctl.resolve_install_license("", ""), "")
+        self.assertEqual(ctl.resolve_install_license("  ", "NS-EXISTING"), "NS-EXISTING")
+        self.assertEqual(ctl.resolve_install_license(" NS-NEW ", "NS-EXISTING"), "NS-NEW")
+
+    def test_public_installer_allows_empty_license_prompt(self):
+        installer = (SCRIPT_PATH.parent.parent.parent / "install.sh").read_text(encoding="utf-8")
+        self.assertIn("tekan Enter untuk skip", installer)
+        self.assertIn("Dashboard tetap terkunci", installer)
+        self.assertNotIn("Kunci Lisensi wajib diisi", installer)
+
+    def test_machine_fingerprint_hashes_stable_host_ids_and_is_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            machine_id = Path(tmp) / "machine-id"
+            product_uuid = Path(tmp) / "product_uuid"
+            machine_id.write_text("ABC-123\n", encoding="utf-8")
+            product_uuid.write_text("UUID-456\n", encoding="utf-8")
+            fingerprint = ctl.machine_fingerprint([machine_id, product_uuid])
+            self.assertRegex(fingerprint, r"^[a-f0-9]{64}$")
+            self.assertNotIn("abc-123", fingerprint)
+            filled = ctl.ensure_machine_fingerprint("APP_ENV=production\n", fingerprint)
+            self.assertEqual(ctl.parse_env_text(filled)["NETSIGHT_MACHINE_FINGERPRINT"], fingerprint)
+            preserved = ctl.ensure_machine_fingerprint(filled, "0" * 64)
+            self.assertEqual(ctl.parse_env_text(preserved)["NETSIGHT_MACHINE_FINGERPRINT"], fingerprint)
+
     def test_validate_domain(self):
         self.assertEqual(ctl.validate_domain("Netsight.Client.ID."), "netsight.client.id")
         self.assertEqual(ctl.validate_domain(""), "")

@@ -224,6 +224,7 @@ return [
     */
     'license' => [
         'key' => env('LICENSE_KEY', ''),
+        'machine_fingerprint' => env('NETSIGHT_MACHINE_FINGERPRINT', ''),
         'central_url' => env('NETSIGHT_CENTRAL_URL', 'https://central.vandiza.com'),
         'public_key' => env('NETSIGHT_PUBLIC_KEY') ?: "-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuxNZMVSnTA6PpRJOJSMl

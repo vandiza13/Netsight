@@ -9,6 +9,12 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.17] - 2027-01-02
+
+- **[CHANGED]** Kunci lisensi kini opsional saat install. Prompt boleh dikosongkan untuk melewati aktivasi awal; dashboard dapat dibuka ke modal aktivasi, tetapi API fitur tetap terkunci sampai kunci lisensi dimasukkan atau trial 30 hari diaktifkan dari dashboard.
+- **[FIXED]** Install ulang dengan prompt lisensi kosong tidak menghapus kunci lisensi yang sudah tersimpan.
+- **[SECURITY]** Instalasi tanpa lisensi tidak membuka fitur Netsight. Hanya endpoint aktivasi, permintaan trial, dan pemeriksaan lisensi yang dapat diakses sebelum lisensi sah. Trial dashboard terikat installation ID dan sidik mesin; retry mengembalikan kunci yang sama tanpa mereset masa trial.
+
 ## [1.10.16] - 2026-12-29
 
 - **[ADDED]** Listen port WireGuard di MikroTik kini bisa dipilih per peer (1 sampai 65535, default 13231 sesuai default RouterOS, berbeda dari endpoint server 51820 dan Zabbix 10050/10051). Script memakai listen-port pilihan; bila MikroTik sudah punya WireGuard lain, pilih port berbeda.

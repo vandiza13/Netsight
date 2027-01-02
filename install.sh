@@ -2,7 +2,7 @@
 set -euo pipefail
 # curl -sSL https://install-netsight.vandiza.com/install.sh | sudo bash
 # curl -sSL https://install-netsight.vandiza.com/install.sh | sudo bash -s -- "LICENSE_KEY"
-# Paket dan checksum publik. Lisensi sah tetap wajib untuk aktivasi.
+# Paket dan checksum publik. Kunci lisensi opsional saat install; lisensi sah tetap wajib untuk aktivasi dashboard.
 echo "================================================="
 echo "       NETSIGHT SELF-HOSTED / ON-PREMISE         "
 echo "================================================="
@@ -47,8 +47,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 prompt_tty() { local label="$1" value=""; if { exec 3<>/dev/tty; } 2>/dev/null; then printf '%s' "$label" >&3; IFS= read -r value <&3 || true; exec 3>&-; fi; printf '%s' "$value"; }
-[ -n "$LICENSE" ] || LICENSE="$(prompt_tty 'Masukkan Kunci Lisensi (License Key) Netsight Anda: ')"
-if [ -z "$LICENSE" ]; then echo "Kunci Lisensi wajib diisi. Contoh: curl -sSL ${DIST_URL}/install.sh | sudo bash -s -- \"LICENSE_KEY\""; exit 1; fi
+[ -n "$LICENSE" ] || LICENSE="$(prompt_tty 'Kunci Lisensi Netsight (opsional, tekan Enter untuk skip): ')"
+LICENSE_ARGS=(); if [ -n "$LICENSE" ]; then LICENSE_ARGS=(--license "$LICENSE"); else echo "Kunci lisensi dilewati. Dashboard tetap terkunci sampai kunci trial atau lisensi diaktifkan."; fi
 if [ -z "$MODE" ]; then
   if { exec 3<>/dev/tty; } 2>/dev/null; then exec 3>&-; echo "Pilih mode: 1) LAN langsung  2) VPS VPN untuk MikroTik di balik NAT" > /dev/tty; fi
   choice="$(prompt_tty 'Pilihan [1/2] (default 1): ')"; if [ "$choice" = "2" ]; then MODE="vps-vpn"; else MODE="lan"; fi
@@ -66,8 +66,8 @@ if [ -n "$BUNDLE_ARG" ]; then
   copy_local "$SCRIPT_DIR/docker/mongo-init.js" "$SCRIPT_DIR/mongo-init.js" "$INSTALL_DIR/docker/mongo-init.js"
   chmod +x "$INSTALL_DIR/scripts/netsight-ctl" "$INSTALL_DIR/scripts/netsight-updater.py"
   ln -sf "$INSTALL_DIR/scripts/netsight-ctl" /usr/local/bin/netsight-ctl
-  if [ -n "$DOMAIN" ]; then exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install --license "$LICENSE" --mode "$MODE" --domain "$DOMAIN" --non-interactive "${ARGS[@]}";
-  else exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install --license "$LICENSE" --mode "$MODE" --non-interactive "${ARGS[@]}"; fi
+  if [ -n "$DOMAIN" ]; then exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" --mode "$MODE" --domain "$DOMAIN" --non-interactive "${ARGS[@]}";
+  else exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" --mode "$MODE" --non-interactive "${ARGS[@]}"; fi
 fi
 # Publik online: latest.json penunjuk, semua file wajib cocok SHA256SUMS.
 STAGE="$(mktemp -d "$INSTALL_DIR/releases/.download.XXXXXX")"; trap 'rm -rf "$STAGE"' EXIT
@@ -114,5 +114,5 @@ chmod +x "$INSTALL_DIR/scripts/netsight-ctl" "$INSTALL_DIR/scripts/netsight-upda
 ln -sf "$INSTALL_DIR/scripts/netsight-ctl" /usr/local/bin/netsight-ctl
 rm -rf "$STAGE"; trap - EXIT
 echo "[4/4] Memasang Netsight v${VERSION} mode ${MODE}..."
-if [ -n "$DOMAIN" ]; then exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install --license "$LICENSE" --mode "$MODE" --domain "$DOMAIN" --manifest "$RELEASE_DIR/release-manifest.json" --bundle "$RELEASE_DIR/$BUNDLE_NAME" --non-interactive "${ARGS[@]}";
-else exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install --license "$LICENSE" --mode "$MODE" --manifest "$RELEASE_DIR/release-manifest.json" --bundle "$RELEASE_DIR/$BUNDLE_NAME" --non-interactive "${ARGS[@]}"; fi
+if [ -n "$DOMAIN" ]; then exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" --mode "$MODE" --domain "$DOMAIN" --manifest "$RELEASE_DIR/release-manifest.json" --bundle "$RELEASE_DIR/$BUNDLE_NAME" --non-interactive "${ARGS[@]}";
+else exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" --mode "$MODE" --manifest "$RELEASE_DIR/release-manifest.json" --bundle "$RELEASE_DIR/$BUNDLE_NAME" --non-interactive "${ARGS[@]}"; fi

@@ -13,17 +13,18 @@ Lihat aturan lengkap di [VERSIONING.md](./VERSIONING.md). Ringkasnya:
 ## 1. Fresh Install
 
 ### A. Paket Rilis Dibantu Operator (jalur client yang didukung)
-Paket publik resmi berada di `https://install-netsight.vandiza.com`. Installer satu baris mengunduh bundle versi terbaru dan memverifikasi `SHA256SUMS` sebelum menjalankan `netsight-ctl`. Lisensi sah tetap wajib untuk aktivasi.
+Paket publik resmi berada di `https://install-netsight.vandiza.com`. Installer satu baris mengunduh bundle versi terbaru dan memverifikasi `SHA256SUMS` sebelum menjalankan `netsight-ctl`. Kunci lisensi opsional saat install dan dapat dilewati dengan Enter. Dashboard tetap terkunci sampai kunci trial atau lisensi sah diaktifkan.
 
 ```bash
 curl -sSL https://install-netsight.vandiza.com/install.sh | sudo bash
+# Prompt kunci lisensi boleh dikosongkan. Sesudah install, aktifkan trial atau lisensi dari modal dashboard.
 # atau langsung dengan lisensi:
 curl -sSL https://install-netsight.vandiza.com/install.sh | sudo bash -s -- "LICENSE_KEY"
 ```
 
 Untuk panel publik dengan domain yang DNS A recordnya sudah mengarah ke IP publik statis server:
 ```bash
-sudo bash install.sh --license <LICENSE_KEY> --mode vps-vpn --domain netsight.example.id --acme-email admin@example.id --manifest release-manifest.json --bundle netsight-bundle-1.10.0.tar.zst
+sudo bash install.sh --mode vps-vpn --domain netsight.example.id --acme-email admin@example.id --manifest release-manifest.json --bundle netsight-bundle-1.10.0.tar.zst
 ```
 Caddy menerbitkan HTTPS otomatis. Port yang diteruskan dari router hanya TCP 80, 443, 9090 untuk CWMP ONT, UDP 51820 untuk WireGuard RouterOS 7, dan TCP 1194 untuk OpenVPN RouterOS 6 bila mode VPN dipakai. Database, Redis, MongoDB, NBI, dan file server GenieACS tidak boleh dibuka ke publik.
 
@@ -34,7 +35,6 @@ Caddy menerbitkan HTTPS otomatis. Port yang diteruskan dari router hanya TCP 80,
 ```bash
 sudo netsight-ctl install \
   --mode lan \
-  --license <LICENSE_KEY> \
   --bundle /path/netsight-bundle-1.10.0.tar.zst \
   --manifest /path/release-manifest.json
 ```
