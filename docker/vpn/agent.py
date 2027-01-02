@@ -39,6 +39,7 @@ ROUTES_FILE = os.path.join(DATA_DIR, "managed_routes.json")
 AUTH_FILE = os.path.join(OVPN_DIR, "auth.json")
 DATA_TOKEN_FILE = os.path.join(DATA_DIR, "api.token")
 RUN_TOKEN_FILE = os.path.join(RUN_DIR, "api.token")
+BOOTSTRAP_STATE_FILE = os.path.join(RUN_DIR, "bootstrap.state")
 
 WG_PRIV_FILE = os.path.join(WG_DIR, "server_private.key")
 WG_PUB_FILE = os.path.join(WG_DIR, "server_public.key")
@@ -53,6 +54,29 @@ OVPN_DH_FILE = os.path.join(PKI_DIR, "dh.pem")
 OVPN_CONF_FILE = os.path.join(OVPN_DIR, "server.conf")
 
 SYNC_LOCK = threading.Lock()
+BOOTSTRAP_STARTED_AT = time.time()
+
+
+def set_bootstrap_state(state: str) -> None:
+    if state not in ("bootstrapping", "ready", "error"):
+        raise ValueError(f"Invalid bootstrap state: {state}")
+    os.makedirs(RUN_DIR, exist_ok=True)
+    tmp = BOOTSTRAP_STATE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(state + "\n")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, BOOTSTRAP_STATE_FILE)
+
+
+def bootstrap_state() -> str:
+    try:
+        with open(BOOTSTRAP_STATE_FILE, "r", encoding="utf-8") as f:
+            state = f.read().strip()
+    except OSError:
+        return "bootstrapping"
+    return state if state in ("bootstrapping", "ready", "error") else "bootstrapping"
+
+
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9._\-]{2,64}$")
 WG_KEY_RE = re.compile(r"^[A-Za-z0-9+/]{43}=$")
 
@@ -214,7 +238,22 @@ def ensure_wg_keys() -> Tuple[str, str]:
     return priv, pub
 
 
-def ensure_ovpn_pki() -> None:
+def ensure_ovpn_dh() -> None:
+    os.makedirs(PKI_DIR, exist_ok=True)
+    if not os.path.isfile(OVPN_DH_FILE):
+        # Tulis ke file sementara lalu rename atomik. Bootstrap dapat
+        # menjalankan ini paralel dengan WireGuard dan iptables; OpenVPN
+        # hanya dimulai sesudah thread selesai, jadi dh.pem tidak pernah
+        # terlihat setengah jadi.
+        tmp = OVPN_DH_FILE + ".tmp"
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        run_cmd(["openssl", "dhparam", "-out", tmp, "2048"])
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, OVPN_DH_FILE)
+
+
+def ensure_ovpn_pki(include_dh: bool = True) -> None:
     os.makedirs(PKI_DIR, exist_ok=True)
     os.makedirs(CCD_DIR, exist_ok=True)
 
@@ -283,8 +322,8 @@ def ensure_ovpn_pki() -> None:
         with open(san_marker, "w", encoding="utf-8") as f:
             f.write(public_host)
 
-    if not os.path.isfile(OVPN_DH_FILE):
-        run_cmd(["openssl", "dhparam", "-out", OVPN_DH_FILE, "2048"])
+    if include_dh:
+        ensure_ovpn_dh()
 
 
 def render_ovpn_server_conf(cfg: Dict[str, Any]) -> None:
@@ -691,8 +730,11 @@ def collect_health(cfg: Dict[str, Any]) -> Dict[str, Any]:
         with open(san_marker, "r", encoding="utf-8") as f:
             cert_host = f.read().strip()
 
+    state = bootstrap_state()
     return {
-        "ok": True,
+        "ok": state == "ready",
+        "state": state,
+        "bootstrap_elapsed_seconds": max(0, int(time.time() - BOOTSTRAP_STARTED_AT)),
         "wg_up": wg_up,
         "ovpn_up": ovpn_up,
         "wg_server_public_key": wg_pub,
@@ -750,7 +792,10 @@ class VpnApiHandler(http.server.BaseHTTPRequestHandler):
         try:
             cfg = get_env_network_config()
             if self.path == "/health":
-                self._send_json(200, collect_health(cfg))
+                health = collect_health(cfg)
+                self._send_json(200 if health["ok"] else 503, health)
+            elif bootstrap_state() != "ready":
+                self._send_json(503, {"ok": False, "state": bootstrap_state(), "error": "VPN masih bootstrapping"})
             elif self.path == "/status":
                 self._send_json(200, collect_live_status())
             else:
@@ -763,7 +808,9 @@ class VpnApiHandler(http.server.BaseHTTPRequestHandler):
             return
         try:
             cfg = get_env_network_config()
-            if self.path == "/peers/generate-wg-keypair":
+            if bootstrap_state() != "ready":
+                self._send_json(503, {"ok": False, "state": bootstrap_state(), "error": "VPN masih bootstrapping"})
+            elif self.path == "/peers/generate-wg-keypair":
                 priv = run_cmd(["wg", "genkey"]).stdout.strip()
                 pub = run_cmd(["wg", "pubkey"], input_data=priv + "\n").stdout.strip()
                 psk = run_cmd(["wg", "genpsk"]).stdout.strip()
@@ -799,17 +846,40 @@ class VpnApiHandler(http.server.BaseHTTPRequestHandler):
 
 
 def bootstrap() -> None:
+    set_bootstrap_state("bootstrapping")
     cfg = get_env_network_config()
     ensure_api_token()
-    ensure_wg_keys()
-    ensure_ovpn_pki()
+
+    # DH 2048 adalah bagian bootstrap paling lama di VPS kecil. Jalankan
+    # paralel sejak awal; socket API sudah hidup dengan state bootstrapping,
+    # sedangkan OpenVPN tetap menunggu DH selesai dan atomik.
+    dh_error: List[BaseException] = []
+
+    def build_dh() -> None:
+        try:
+            ensure_ovpn_dh()
+        except BaseException as exc:  # diteruskan ke thread utama di bawah
+            dh_error.append(exc)
+
+    dh_thread = threading.Thread(target=build_dh, name="netsight-ovpn-dh", daemon=True)
+    dh_thread.start()
+    try:
+        ensure_wg_keys()
+        ensure_ovpn_pki(include_dh=False)
+        setup_iptables()
+        ensure_wg0_interface(cfg)
+        saved_peers = load_saved_peers()
+        apply_peers(saved_peers, cfg, persist=False)
+    except BaseException:
+        set_bootstrap_state("error")
+        raise
+    dh_thread.join()
+    if dh_error:
+        set_bootstrap_state("error")
+        raise RuntimeError(f"Pembuatan DH OpenVPN gagal: {dh_error[0]}") from dh_error[0]
     render_ovpn_server_conf(cfg)
-    setup_iptables()
-    ensure_wg0_interface(cfg)
-    saved_peers = load_saved_peers()
-    apply_peers(saved_peers, cfg, persist=False)
     print(
-        f"[netsight-vpn] Ready: wg0={cfg['wg_server_ip']}/{cfg['wg_prefix']} (UDP {cfg['wg_port']}), "
+        f"[netsight-vpn] Bootstrap selesai: wg0={cfg['wg_server_ip']}/{cfg['wg_prefix']} (UDP {cfg['wg_port']}), "
         f"tun0={cfg['ovpn_server_ip']}/{cfg['ovpn_prefix']} (TCP {cfg['ovpn_port']}), "
         f"restored_peers={len(saved_peers)}",
         flush=True,
@@ -818,6 +888,9 @@ def bootstrap() -> None:
 
 def serve() -> None:
     os.makedirs(RUN_DIR, exist_ok=True)
+    ensure_api_token()
+    if not os.path.isfile(BOOTSTRAP_STATE_FILE):
+        set_bootstrap_state("bootstrapping")
     if os.path.exists(SOCK_PATH):
         os.unlink(SOCK_PATH)
 
@@ -840,9 +913,20 @@ if __name__ == "__main__":
     parser.add_argument("--bootstrap", action="store_true")
     parser.add_argument("--sync-routes", action="store_true")
     parser.add_argument("--serve", action="store_true")
+    parser.add_argument("--prepare", action="store_true")
+    parser.add_argument("--mark-ready", action="store_true")
+    parser.add_argument("--mark-error", action="store_true")
     args = parser.parse_args()
 
-    if args.bootstrap:
+    if args.prepare:
+        os.makedirs(RUN_DIR, exist_ok=True)
+        ensure_api_token()
+        set_bootstrap_state("bootstrapping")
+    elif args.mark_ready:
+        set_bootstrap_state("ready")
+    elif args.mark_error:
+        set_bootstrap_state("error")
+    elif args.bootstrap:
         bootstrap()
     elif args.sync_routes:
         sync_routes(load_saved_peers())

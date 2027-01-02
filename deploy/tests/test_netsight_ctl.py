@@ -1,4 +1,6 @@
 import importlib.machinery
+import inspect
+from unittest import mock
 import importlib.util
 import json
 import os
@@ -344,6 +346,32 @@ class NetsightCtlUnitTests(unittest.TestCase):
             install_src.index("wait_for_health(install_dir, timeout_seconds=120)"),
         )
         self.assertNotIn("response.data.license_key", license_vue)
+
+    def test_vpn_wait_waits_for_ready_state_with_300_second_default(self):
+        self.assertEqual(inspect.signature(ctl.wait_for_vpn_socket).parameters["timeout_seconds"].default, 300)
+        probes = [
+            {"seen": {"vpn": True, "app": True}, "state": "bootstrapping"},
+            {"seen": {"vpn": True, "app": True}, "state": "ready"},
+        ]
+        with mock.patch.object(ctl, "probe_vpn_socket", side_effect=probes), mock.patch.object(ctl.time, "sleep", return_value=None):
+            self.assertTrue(ctl.wait_for_vpn_socket(["docker", "compose"], timeout_seconds=300))
+        self.assertFalse(ctl.vpn_socket_ready(probes[0]))
+        self.assertTrue(ctl.vpn_socket_ready(probes[1]))
+        self.assertTrue(ctl.vpn_socket_ready({"seen": {"vpn": True, "app": True}, "state": "unknown"}))
+        self.assertFalse(ctl.vpn_socket_ready({"seen": {"vpn": True, "app": False}, "state": "ready"}))
+
+    def test_vpn_probe_reads_live_socket_and_bootstrap_state(self):
+        class Result:
+            def __init__(self, output):
+                self.stdout = output.encode()
+                self.stderr = b""
+                self.returncode = 0
+        with mock.patch.object(ctl, "run_cmd", side_effect=[Result("SOCKET_OK\nbootstrapping\n"), Result("SOCKET_OK\nbootstrapping\n")]):
+            probe = ctl.probe_vpn_socket(["docker", "compose"])
+        self.assertEqual(probe, {"seen": {"vpn": True, "app": True}, "state": "bootstrapping"})
+        src = SCRIPT_PATH.read_text(encoding="utf-8")
+        self.assertIn("Socket VPN live terlihat", src)
+        self.assertIn("kunci DH OpenVPN", src)
 
 
 if __name__ == "__main__":

@@ -74,7 +74,7 @@
           <div v-else-if="totpData" class="mt-2">
             <div class="totp-setup-box">
               <div class="qr-wrapper">
-                <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(totpData.qr_code_url)}`" alt="QR Code" class="qr-img" />
+                <img v-if="totpQrDataUrl" :src="totpQrDataUrl" alt="QR Code" class="qr-img" />
               </div>
               <div class="totp-instructions">
                 <p class="text-sm text-gray-300 mb-2">Scan with Google Authenticator, or use this setup key:</p>
@@ -125,6 +125,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 import api from '../utils/api'
+import QRCode from 'qrcode'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -134,6 +135,7 @@ const showPassword = ref(false)
 const passwordFocused = ref(false)
 
 const totpData = ref<{ secret: string, qr_code_url: string } | null>(null)
+const totpQrDataUrl = ref('')
 const totpCode = ref('')
 const totpFocused = ref(false)
 const loadingTotp = ref(true)
@@ -147,6 +149,8 @@ onMounted(async () => {
   try {
     const res = await api.get('/auth/generate-totp-setup')
     totpData.value = res.data
+    // QR dibuat lokal. Secret TOTP tidak dikirim ke layanan QR pihak ketiga.
+    totpQrDataUrl.value = await QRCode.toDataURL(res.data.qr_code_url, { width: 160, margin: 1 })
   } catch (err) {
     console.warn('Failed to load TOTP setup', err)
   } finally {
@@ -192,7 +196,14 @@ async function handleSubmit() {
       localStorage.setItem('netsight_user', JSON.stringify(auth.user))
     }
     
-    router.push('/dashboard')
+    await router.push('/dashboard')
+    // Sesudah password aman, langsung cek lisensi. Bila belum ada kunci,
+    // modal aktivasi muncul dengan tab Trial 30 Hari dan tab kunci lisensi.
+    try {
+      await api.get('/settings/license-check')
+    } catch {
+      // Interceptor global membuka modal lisensi untuk 403 LICENSE_EXPIRED.
+    }
   } catch (err: any) {
     error.value = err.response?.data?.message || 'Failed to complete onboarding'
     triggerShake()

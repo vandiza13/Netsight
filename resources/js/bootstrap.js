@@ -11,8 +11,9 @@ window.axios.interceptors.response.use(
         if (error.response && error.response.status === 403) {
             const data = error.response.data;
             if (data && data.error === 'LICENSE_EXPIRED') {
-                // Trigger global event untuk memunculkan Modal License
-                window.dispatchEvent(new CustomEvent('netsight-license-expired', { detail: data.message }));
+                if (!['/login', '/onboarding'].includes(window.location.pathname)) {
+                    window.dispatchEvent(new CustomEvent('netsight-license-expired', { detail: data.message }));
+                }
                 // Stop the promise chain so the app doesn't crash with unhandled rejection
                 return new Promise(() => {}); 
             }

@@ -3,19 +3,28 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import axios from 'axios'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import api from '../utils/api'
 
 const banner = ref('')
+const route = useRoute()
 
-onMounted(async () => {
+async function checkLicense() {
+  if (route.path === '/login' || route.path === '/onboarding') {
+    banner.value = ''
+    return
+  }
   try {
-    const response = await axios.get('/api/settings/license-check')
+    const response = await api.get('/settings/license-check')
     banner.value = response.data.banner || ''
   } catch {
     banner.value = ''
   }
-})
+}
+
+onMounted(checkLicense)
+watch(() => route.path, checkLicense)
 </script>
 
 <style scoped>

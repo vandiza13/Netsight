@@ -1,6 +1,6 @@
 <template>
   <div id="netsight-app">
-    <TrialBanner />
+    <TrialBanner v-if="showLicenseUi" />
     <router-view v-slot="{ Component, route }">
       <transition :name="(route.meta.transition || 'fade')" mode="out-in">
         <component :is="Component" :key="route.path" />
@@ -8,7 +8,7 @@
     </router-view>
     <MobileBottomNav v-if="showMobileNav" />
     <ToastNotification />
-    <LicenseError />
+    <LicenseError v-if="showLicenseUi" />
     <UpdateBanner />
   </div>
 </template>
@@ -29,6 +29,10 @@ const auth = useAuthStore()
 const showMobileNav = computed(() => {
   return auth.isAuthenticated && route.path !== '/login' && route.path !== '/onboarding'
 })
+
+// Lisensi baru ditampilkan sesudah akun awal aman. Login dan onboarding
+// tidak boleh ditimpa banner atau modal lisensi tanpa aksi trial di layar.
+const showLicenseUi = computed(() => route.path !== '/login' && route.path !== '/onboarding')
 
 </script>
 

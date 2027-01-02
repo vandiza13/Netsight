@@ -953,34 +953,73 @@ def wait_for_health(install_dir: Path, timeout_seconds: int = 60) -> Tuple[bool,
     return False, last_reason
 
 
-def wait_for_vpn_socket(compose: List[str], timeout_seconds: int = 120) -> bool:
+def probe_vpn_socket(compose: List[str]) -> Dict[str, object]:
+    """Cek socket dan state bootstrap langsung dari container vpn dan app."""
+    seen: Dict[str, bool] = {}
+    state = "unknown"
+    for service in ("vpn", "app"):
+        res = run_cmd(
+            compose
+            + [
+                "exec",
+                "-T",
+                service,
+                "sh",
+                "-c",
+                "test -S /run/netsight-vpn/agent.sock && echo SOCKET_OK; "
+                "cat /run/netsight-vpn/bootstrap.state 2>/dev/null || true",
+            ],
+            check=False,
+            capture=True,
+        )
+        output = (res.stdout + res.stderr).decode("utf-8", errors="replace")
+        seen[service] = "SOCKET_OK" in output
+        for candidate in ("bootstrapping", "ready", "error"):
+            if candidate in output.split():
+                state = candidate
+    return {"seen": seen, "state": state}
+
+
+def vpn_socket_ready(probe: Dict[str, object]) -> bool:
+    seen = probe.get("seen") or {}
+    # Image VPN lama tidak punya bootstrap.state. Socket terlihat dari kedua
+    # container tetap dianggap ready agar doctor instalasi lama tidak regress.
+    return bool(seen.get("vpn") and seen.get("app") and probe.get("state") in ("ready", "unknown"))
+
+
+def wait_for_vpn_socket(compose: List[str], timeout_seconds: int = 300) -> bool:
     """
-    Socket agent hidup di volume bersama container vpn dan app, bukan di
-    path host. Cek dari kedua container: vpn membuktikan agent membuat
-    socket, app membuktikan volume bersama benar-benar terlihat aplikasi.
-    Agent dapat lambat pada VPS kecil, jadi tunggu realistis 120 detik.
+    Tunggu agent VPN benar benar ready, bukan hanya file socket muncul.
+
+    Instalasi pertama membuat DH OpenVPN 2048 dan pada VPS 2 CPU terbukti
+    dapat melewati 120 detik. Batas 300 detik memberi ruang realistis tanpa
+    menyembunyikan kegagalan selamanya. Progress menyebut elapsed, batas,
+    state bootstrap, dan visibilitas socket dari vpn serta app.
     """
-    deadline = time.time() + timeout_seconds
     started = time.time()
-    next_progress = started + 30
+    deadline = started + timeout_seconds
+    next_progress = started
     while time.time() < deadline:
-        seen = {}
-        for service in ("vpn", "app"):
-            res = run_cmd(
-                compose + ["exec", "-T", service, "test", "-S", "/run/netsight-vpn/agent.sock"],
-                check=False,
-                capture=True,
-            )
-            seen[service] = res.returncode == 0
-        if seen["vpn"] and seen["app"]:
+        probe = probe_vpn_socket(compose)
+        if vpn_socket_ready(probe):
+            elapsed = int(time.time() - started)
+            print(f"✓ Socket VPN ready dari container vpn dan app ({elapsed} detik).")
             return True
-        if time.time() >= next_progress:
+        if probe.get("state") == "error":
+            print("✗ Bootstrap VPN melaporkan state error. Periksa log netsight-vpn.")
+            return False
+        now = time.time()
+        if now >= next_progress:
+            seen = probe.get("seen") or {}
+            elapsed = int(now - started)
             print(
-                "! Socket VPN belum lengkap "
-                f"(vpn={'ada' if seen['vpn'] else 'belum'}, app={'ada' if seen['app'] else 'belum'}), "
-                "menunggu container..."
+                "! VPN masih menyiapkan engine "
+                f"({elapsed}/{timeout_seconds} detik, state={probe.get('state')}, "
+                f"socket vpn={'ada' if seen.get('vpn') else 'belum'}, "
+                f"app={'ada' if seen.get('app') else 'belum'}). "
+                "Instalasi pertama membuat kunci DH OpenVPN dan dapat lama di VPS kecil."
             )
-            next_progress += 30
+            next_progress = now + 15
         time.sleep(2)
     return False
 
@@ -1441,13 +1480,13 @@ def cmd_install(args: argparse.Namespace) -> int:
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "view:cache"])
         if vpn_enabled:
             print("Menunggu socket netsight-vpn siap...")
-            if wait_for_vpn_socket(compose, timeout_seconds=120):
+            if wait_for_vpn_socket(compose, timeout_seconds=300):
                 if license_key:
                     run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "netsight:vpn-sync"], check=False)
                 else:
                     print("Socket VPN siap. Sinkronisasi peer dilewati sampai trial atau lisensi aktif.")
             else:
-                print("! Peringatan: socket VPN belum terlihat dari container vpn dan app dalam 120 detik — periksa log netsight-vpn, lalu jalankan `sudo netsight-ctl doctor`.")
+                print("! Peringatan: VPN belum ready dari container vpn dan app dalam 300 detik — periksa log netsight-vpn, lalu jalankan `sudo netsight-ctl doctor`.")
 
         # Health gate: install hanya dinyatakan sukses dan .current_version
         # hanya ditulis sesudah web, DB, supervisor, dan GenieACS sehat.
@@ -1708,11 +1747,11 @@ def cmd_update(args: argparse.Namespace) -> int:
 
             if update_vpn:
                 print("Menunggu socket netsight-vpn siap...")
-                if wait_for_vpn_socket(compose, timeout_seconds=120):
+                if wait_for_vpn_socket(compose, timeout_seconds=300):
                     print("Menyinkronkan peers VPN...")
                     run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "netsight:vpn-sync"], check=False)
                 else:
-                    print("! Peringatan: socket VPN belum terlihat dari container vpn dan app dalam 120 detik.")
+                    print("! Peringatan: VPN belum ready dari container vpn dan app dalam 300 detik.")
 
             # 7. Healthcheck gate
             print("Memeriksa kesehatan layanan (timeout 60 detik)...")
@@ -1954,6 +1993,27 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             else:
                 print("✗ Container app tidak melihat host updater atau antrean tidak bisa ditulis.")
                 issues.append("updater mount missing in app container")
+
+    if (install_dir / "compose.base.yml").is_file() and shutil.which("docker") and is_vpn_enabled(install_dir):
+        compose = build_compose_base_cmd(install_dir, True)
+        probe = probe_vpn_socket(compose)
+        seen = probe.get("seen") or {}
+        if vpn_socket_ready(probe):
+            print("✓ Socket VPN live terlihat dari container vpn dan app, state ready.")
+        elif probe.get("state") == "bootstrapping":
+            print(
+                "! VPN masih bootstrapping live "
+                f"(socket vpn={'ada' if seen.get('vpn') else 'belum'}, app={'ada' if seen.get('app') else 'belum'}). "
+                "Tunggu sampai ready, lalu jalankan doctor lagi."
+            )
+            issues.append("VPN masih bootstrapping")
+        else:
+            print(
+                "✗ Socket VPN live belum ready "
+                f"(state={probe.get('state')}, socket vpn={'ada' if seen.get('vpn') else 'belum'}, "
+                f"app={'ada' if seen.get('app') else 'belum'}). Periksa log netsight-vpn."
+            )
+            issues.append("socket VPN live belum ready")
 
     if (install_dir / "compose.base.yml").is_file() and shutil.which("docker"):
         healthy, reason = wait_for_health(install_dir, timeout_seconds=5)

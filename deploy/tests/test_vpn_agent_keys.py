@@ -119,6 +119,50 @@ class VpnAgentKeyTest(unittest.TestCase):
         })
         self.assertEqual(ok["wg_public_key"], canonical(b"peer"))
 
+    def test_bootstrap_state_is_atomic_and_validated(self):
+        run_dir = os.path.join(self.tmp.name, "run")
+        orig = (agent.RUN_DIR, agent.BOOTSTRAP_STATE_FILE)
+        agent.RUN_DIR = run_dir
+        agent.BOOTSTRAP_STATE_FILE = os.path.join(run_dir, "bootstrap.state")
+        try:
+            self.assertEqual(agent.bootstrap_state(), "bootstrapping")
+            agent.set_bootstrap_state("ready")
+            self.assertEqual(agent.bootstrap_state(), "ready")
+            self.assertFalse(os.path.exists(agent.BOOTSTRAP_STATE_FILE + ".tmp"))
+            with self.assertRaises(ValueError):
+                agent.set_bootstrap_state("aneh")
+        finally:
+            agent.RUN_DIR, agent.BOOTSTRAP_STATE_FILE = orig
+
+    def test_dh_is_built_in_temp_file_then_atomically_replaced(self):
+        pki_dir = os.path.join(self.tmp.name, "pki")
+        orig = (agent.PKI_DIR, agent.OVPN_DH_FILE, agent.run_cmd)
+        agent.PKI_DIR = pki_dir
+        agent.OVPN_DH_FILE = os.path.join(pki_dir, "dh.pem")
+        calls = []
+        def fake_run(args, input_data=None, check=True):
+            calls.append(args)
+            pathlib.Path(args[3]).write_text("DH-READY\n")
+            return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+        agent.run_cmd = fake_run
+        try:
+            agent.ensure_ovpn_dh()
+            self.assertEqual(pathlib.Path(agent.OVPN_DH_FILE).read_text(), "DH-READY\n")
+            self.assertEqual(calls[0][3], agent.OVPN_DH_FILE + ".tmp")
+            self.assertFalse(os.path.exists(agent.OVPN_DH_FILE + ".tmp"))
+        finally:
+            agent.PKI_DIR, agent.OVPN_DH_FILE, agent.run_cmd = orig
+
+    def test_entrypoint_starts_socket_before_bootstrap_and_marks_ready_last(self):
+        entrypoint = (AGENT_PATH.parent / "entrypoint.sh").read_text(encoding="utf-8")
+        self.assertLess(entrypoint.index("--prepare"), entrypoint.index("--serve"))
+        self.assertLess(entrypoint.index("--serve"), entrypoint.index("--bootstrap"))
+        self.assertLess(entrypoint.index("--sync-routes"), entrypoint.index("--mark-ready"))
+        agent_src = AGENT_PATH.read_text(encoding="utf-8")
+        self.assertIn("dh_thread.start()", agent_src)
+        self.assertIn('"state": state', agent_src)
+        self.assertIn('503', agent_src)
+
 
 if __name__ == "__main__":
     unittest.main()

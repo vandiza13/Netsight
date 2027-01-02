@@ -67,7 +67,13 @@ api.interceptors.response.use(
       }
     }
 
-    if (status === 403) {
+    if (status === 403 && (error.response?.data as any)?.error === 'LICENSE_EXPIRED') {
+      if (!['/login', '/onboarding'].includes(window.location.pathname)) {
+        window.dispatchEvent(new CustomEvent('netsight-license-expired', {
+          detail: (error.response?.data as any)?.message,
+        }))
+      }
+    } else if (status === 403) {
       console.error(
         '[NETSIGHT] Access forbidden — insufficient permissions for this resource.'
       )

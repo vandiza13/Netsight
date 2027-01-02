@@ -141,6 +141,50 @@ class TrialLicenseClientTest extends TestCase
             ->assertJsonPath('status', 'invalid');
     }
 
+    public function test_unlicensed_first_login_can_finish_onboarding_then_dashboard_stays_locked(): void
+    {
+        $admin = StaffNoc::create([
+            'name' => 'Admin Awal',
+            'email' => 'admin-awal@example.test',
+            'password_hash' => Hash::make('InitialPass!123'),
+            'role' => 'ADMIN',
+            'is_active' => true,
+            'must_change_password' => true,
+        ]);
+        Sanctum::actingAs($admin, ['*']);
+
+        $this->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.must_change_password', true);
+        $this->postJson('/api/settings/trial-request', [
+            'business_name' => 'Jaya Net',
+            'whatsapp' => '081234567890',
+            'email' => 'owner@jaya.net',
+            'website' => '',
+        ])->assertForbidden()
+            ->assertJsonPath('message', 'Selesaikan onboarding dan ganti password admin dulu sebelum aktivasi lisensi.');
+        $this->getJson('/api/auth/generate-totp-setup')
+            ->assertOk()
+            ->assertJsonStructure(['secret', 'qr_code_url']);
+        $this->postJson('/api/auth/complete-onboarding', [
+            'new_password' => 'NewStrongPass!123',
+        ])->assertOk()
+            ->assertJsonPath('user.must_change_password', false);
+
+        $this->assertFalse($admin->fresh()->must_change_password);
+        $this->getJson('/api/routers')
+            ->assertForbidden()
+            ->assertJsonPath('error', 'LICENSE_EXPIRED');
+        $this->getJson('/api/auth/generate-totp-setup')
+            ->assertForbidden()
+            ->assertJsonPath('error', 'LICENSE_EXPIRED');
+        $this->getJson('/api/settings/license-check')
+            ->assertForbidden()
+            ->assertJsonPath('status', 'invalid')
+            ->assertJsonPath('error', 'LICENSE_EXPIRED')
+            ->assertJsonPath('message', 'Netsight sudah terpasang. Masukkan kunci lisensi atau aktifkan trial 30 hari untuk membuka dashboard.');
+    }
+
     public function test_dashboard_trial_click_creates_fills_and_activates_license(): void
     {
         Config::set('netsight.license.machine_fingerprint', hash('sha256', 'machine-a'));

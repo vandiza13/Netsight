@@ -86,7 +86,7 @@
                   <div v-else-if="totpData" class="flex flex-col gap-4">
                     <div class="mfa-qr-row flex items-center gap-4 bg-black/30 p-4 rounded border border-gray-800">
                       <div class="mfa-qr-box bg-white p-2 rounded">
-                        <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(totpData.qr_code_url)}`" alt="QR Code" class="w-24 h-24" />
+                        <img v-if="totpQrDataUrl" :src="totpQrDataUrl" alt="QR Code" class="w-24 h-24" />
                       </div>
                       <div class="min-w-0">
                         <p class="text-sm text-gray-300 mb-1">Scan QR Code ini, atau masukkan kode rahasia berikut secara manual:</p>
@@ -142,6 +142,7 @@ import SidebarNav from '../components/SidebarNav.vue'
 import TopBar from '../components/TopBar.vue'
 import { useAuthStore } from '../stores/authStore'
 import api from '../utils/api'
+import QRCode from 'qrcode'
 
 const auth = useAuthStore()
 const sidebarOpen = ref(false)
@@ -194,6 +195,7 @@ const showTotpSetup = ref(false)
 const totpLoading = ref(false)
 const totpSubmitting = ref(false)
 const totpData = ref<{ secret: string, qr_code_url: string } | null>(null)
+const totpQrDataUrl = ref('')
 const totpCode = ref('')
 const totpError = ref('')
 
@@ -209,6 +211,7 @@ async function startTotpSetup() {
   try {
     const res = await api.get('/auth/generate-totp-setup')
     totpData.value = res.data
+    totpQrDataUrl.value = await QRCode.toDataURL(res.data.qr_code_url, { width: 160, margin: 1 })
   } catch (err: any) {
     totpError.value = 'Gagal memuat kode QR.'
   } finally {

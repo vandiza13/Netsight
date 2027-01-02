@@ -108,12 +108,12 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import axios from 'axios'
+import api from '../utils/api'
 import { useAuthStore } from '../stores/authStore'
 
 const isVisible = ref(false)
 const errorMessage = ref('Netsight sudah terpasang. Masukkan kunci lisensi atau aktifkan trial 30 hari untuk membuka dashboard.')
-const mode = ref<'license' | 'trial'>('license')
+const mode = ref<'license' | 'trial'>('trial')
 const licenseKey = ref('')
 const trialActivated = ref(false)
 const router = useRouter()
@@ -128,6 +128,10 @@ const handleLicenseExpired = (event: Event) => {
   if (customEvent.detail) {
     errorMessage.value = customEvent.detail
   }
+  // Instalasi baru langsung melihat form Trial 30 Hari. Lisensi lama yang
+  // habis langsung melihat input kunci, tab lain tetap tersedia.
+  mode.value = errorMessage.value.includes('sudah terpasang') ? 'trial' : 'license'
+  submitError.value = ''
   isVisible.value = true
 }
 
@@ -162,7 +166,7 @@ const submitLicense = async () => {
   submitError.value = ''
 
   try {
-    const response = await axios.post('/api/settings/license', {
+    const response = await api.post('/settings/license', {
       license_key: licenseKey.value
     })
 
@@ -183,7 +187,7 @@ const submitTrial = async () => {
   submitError.value = ''
 
   try {
-    const response = await axios.post('/api/settings/trial-request', trial.value)
+    const response = await api.post('/settings/trial-request', trial.value)
 
     if (response.data.success) {
       // Kunci trial tidak ditampilkan di layar; aktivasi sudah tersimpan server.
@@ -224,7 +228,7 @@ const submitTrial = async () => {
 .license-modal-content {
   background: var(--bg-secondary, #1e293b);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 40px;
+  padding: clamp(22px, 6vw, 40px);
   border-radius: 16px;
   width: 100%;
   max-width: 480px;

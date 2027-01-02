@@ -71,6 +71,7 @@ jobs:
       web_digest: ${{ steps.build_web.outputs.digest }}
       vpn_digest: ${{ steps.vpn_result.outputs.digest }}
       vpn_rebuilt: ${{ steps.vpn_check.outputs.rebuild }}
+      vpn_restart_required: ${{ steps.vpn_check.outputs.restart_required }}
       build_bundle: ${{ steps.meta.outputs.build_bundle }}
     steps:
       - name: Checkout Code
@@ -170,6 +171,13 @@ jobs:
         run: |
           VPN_TAG="${{ env.VPN_IMAGE_NAME }}:${{ steps.meta.outputs.vpn_version }}"
           FORCE="${{ github.event.inputs.requires_vpn_restart }}"
+          PUBLIC_VPN_VERSION="$(curl -fsSL https://install-netsight.vandiza.com/latest.json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("vpn_version", ""))' 2>/dev/null || true)"
+          if [[ "$FORCE" == "true" || -z "$PUBLIC_VPN_VERSION" || "$PUBLIC_VPN_VERSION" != "${{ steps.meta.outputs.vpn_version }}" ]]; then
+            echo "restart_required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "restart_required=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Public VPN version: ${PUBLIC_VPN_VERSION:-unknown}; release VPN version: ${{ steps.meta.outputs.vpn_version }}"
           if [[ "$FORCE" == "true" ]]; then
             echo "rebuild=true" >> "$GITHUB_OUTPUT"
           elif docker buildx imagetools inspect "$VPN_TAG" >/dev/null 2>&1; then
@@ -250,9 +258,11 @@ jobs:
         env:
           APP_REF: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
           WEB_REF: ${{ env.WEB_IMAGE_NAME }}@${{ needs.build.outputs.web_digest }}
+          VPN_REF: ${{ env.VPN_IMAGE_NAME }}@${{ needs.build.outputs.vpn_digest }}
         run: |
           docker pull "$APP_REF"
           docker pull "$WEB_REF"
+          docker pull "$VPN_REF"
 
       - name: Verify Image Hygiene (no secrets/debug scripts/git)
         env:
@@ -299,6 +309,7 @@ jobs:
         env:
           APP_REF: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
           WEB_REF: ${{ env.WEB_IMAGE_NAME }}@${{ needs.build.outputs.web_digest }}
+          VPN_REF: ${{ env.VPN_IMAGE_NAME }}@${{ needs.build.outputs.vpn_digest }}
         run: |
           set -e
           APP_KEY="base64:$(openssl rand -base64 32)"
@@ -306,6 +317,8 @@ jobs:
           REDIS_PASS="$(openssl rand -hex 16)"
 
           docker network create netsight-smoke
+          docker volume create netsight-smoke-vpn-data >/dev/null
+          docker volume create netsight-smoke-vpn-sock >/dev/null
           docker run -d --name smoke-db --network netsight-smoke --network-alias db \
             -e POSTGRES_DB=netsight -e POSTGRES_USER=netsight -e POSTGRES_PASSWORD="$DB_PASS" \
             postgres:17-alpine
@@ -325,6 +338,7 @@ jobs:
           done
 
           docker run -d --name smoke-app --network netsight-smoke --network-alias app \
+            -v netsight-smoke-vpn-sock:/run/netsight-vpn \
             -e APP_NAME=NETSIGHT \
             -e APP_ENV=testing \
             -e APP_DEBUG=false \
@@ -352,9 +366,36 @@ jobs:
             -e PHP_UPSTREAM=app:9000 \
             "$WEB_REF"
 
+          # Clean install VPN disposable dibatasi 2 CPU seperti VPS kecil.
+          # Socket harus muncul jauh sebelum DH selesai, state awal
+          # bootstrapping, lalu ready dalam batas installer 300 detik.
+          VPN_START="$(date +%s)"
+          docker run -d --name smoke-vpn --network netsight-smoke \
+            --cpus=2 --memory=512m \
+            --cap-add NET_ADMIN \
+            --device /dev/net/tun:/dev/net/tun \
+            --sysctl net.ipv4.ip_forward=1 \
+            -v netsight-smoke-vpn-data:/data \
+            -v netsight-smoke-vpn-sock:/run/netsight-vpn \
+            "$VPN_REF"
+          VPN_SOCKET_SECONDS=""
+          for i in $(seq 1 30); do
+            if docker exec smoke-vpn test -S /run/netsight-vpn/agent.sock 2>/dev/null \
+              && docker exec smoke-app test -S /run/netsight-vpn/agent.sock 2>/dev/null; then
+              VPN_SOCKET_SECONDS="$(( $(date +%s) - VPN_START ))"
+              break
+            fi
+            sleep 1
+          done
+          test -n "$VPN_SOCKET_SECONDS"
+          test "$VPN_SOCKET_SECONDS" -le 30
+          echo "VPN socket visible from vpn and app in ${VPN_SOCKET_SECONDS}s (2 CPU disposable)."
+          docker exec smoke-vpn sh -c 'cat /run/netsight-vpn/bootstrap.state' | grep -Eq 'bootstrapping|ready'
+
           sleep 6
+          ADMIN_INITIAL_PASSWORD="SmokeInitial12345"
           docker exec smoke-app php artisan migrate --force
-          docker exec -e NETSIGHT_ADMIN_PASSWORD="$(openssl rand -base64 24)" smoke-app php artisan db:seed --class=TenantInitialSeeder --force
+          docker exec -e NETSIGHT_ADMIN_PASSWORD="$ADMIN_INITIAL_PASSWORD" smoke-app php artisan db:seed --class=TenantInitialSeeder --force
           docker exec smoke-app php artisan config:cache
           docker exec smoke-app php artisan route:cache
           docker exec smoke-app php artisan view:cache
@@ -401,6 +442,32 @@ jobs:
           test "$HTTPS_UP_CODE" = "200"
           echo "Domain HTTPS smoke checks PASSED."
 
+          # Journey operator tanpa lisensi: login admin awal, MFA setup,
+          # trial ditolak sebelum onboarding, Save onboarding berhasil,
+          # dashboard tetap terkunci dan status lisensi memberi aksi trial.
+          LOGIN_INITIAL="$(curl -sS -H 'Content-Type: application/json' \
+            -d '{"email":"admin@netsight.xyz","password":"SmokeInitial12345"}' \
+            http://127.0.0.1:18080/api/auth/login)"
+          echo "$LOGIN_INITIAL" | grep -q '"must_change_password":true'
+          TOKEN="$(echo "$LOGIN_INITIAL" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+          test -n "$TOKEN"
+          TOTP_CODE="$(curl -sS -o /tmp/smoke-totp.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" http://127.0.0.1:18080/api/auth/generate-totp-setup)"
+          test "$TOTP_CODE" = "200"
+          grep -q '"secret"' /tmp/smoke-totp.json
+          TRIAL_EARLY_CODE="$(curl -sS -o /tmp/smoke-trial-early.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"business_name":"Smoke Net","whatsapp":"081234567890","email":"smoke@example.id","website":""}' http://127.0.0.1:18080/api/settings/trial-request)"
+          test "$TRIAL_EARLY_CODE" = "403"
+          grep -q 'Selesaikan onboarding' /tmp/smoke-trial-early.json
+          ONBOARD_CODE="$(curl -sS -o /tmp/smoke-onboarding.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"new_password":"SmokeOnboard12345"}' http://127.0.0.1:18080/api/auth/complete-onboarding)"
+          test "$ONBOARD_CODE" = "200"
+          grep -q '"must_change_password":false' /tmp/smoke-onboarding.json
+          ROUTERS_CODE="$(curl -sS -o /tmp/smoke-routers.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" http://127.0.0.1:18080/api/routers)"
+          test "$ROUTERS_CODE" = "403"
+          grep -q 'LICENSE_EXPIRED' /tmp/smoke-routers.json
+          echo "$LIC_BODY" | grep -q '"error":"LICENSE_EXPIRED"'
+          echo "$LIC_BODY" | grep -q 'Trial 30 Hari\|trial 30 hari'
+          docker exec smoke-app sh -c "grep -R -q 'Trial 30 Hari' public/build/assets && grep -R -q 'Sudah Punya Kunci' public/build/assets && grep -R -q 'Aktifkan Trial 30 Hari' public/build/assets"
+          echo "Unlicensed onboarding journey smoke checks PASSED."
+
           # Reset admin resmi dan login sesudahnya, lisensi tetap terkunci.
           docker exec -e NETSIGHT_RESET_ADMIN_PASSWORD=SmokeReset12345 smoke-app \
             php artisan netsight:reset-admin-password admin@netsight.xyz
@@ -427,14 +494,48 @@ jobs:
           done
           docker exec smoke-genieacs sh -c 'grep -q "\"version\": \"1.2.16\"" /opt/genieacs/package.json'
           echo "GenieACS 1.2.16 CWMP, NBI, dan file server smoke checks PASSED."
+          VPN_READY_SECONDS=""
+          while [ "$(( $(date +%s) - VPN_START ))" -lt 300 ]; do
+            if [ "$(docker exec smoke-vpn sh -c 'cat /run/netsight-vpn/bootstrap.state 2>/dev/null' || true)" = "ready" ]; then
+              VPN_READY_SECONDS="$(( $(date +%s) - VPN_START ))"
+              break
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' smoke-vpn)" != "true" ]; then
+              docker logs smoke-vpn --tail 100
+              exit 1
+            fi
+            sleep 2
+          done
+          test -n "$VPN_READY_SECONDS"
+          docker exec smoke-app test -S /run/netsight-vpn/agent.sock
+          docker exec smoke-vpn python3 - <<'PYEOF'
+          import socket
+          token = open('/run/netsight-vpn/api.token', encoding='utf-8').read().strip()
+          sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          sock.settimeout(5)
+          sock.connect('/run/netsight-vpn/agent.sock')
+          sock.sendall(f"GET /health HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n".encode())
+          body = b''
+          while True:
+              chunk = sock.recv(4096)
+              if not chunk:
+                  break
+              body += chunk
+          text = body.decode('utf-8', 'replace')
+          assert '200' in text.splitlines()[0], text
+          assert '"state": "ready"' in text, text
+          print('VPN agent health ready.')
+          PYEOF
+          echo "VPN ready in ${VPN_READY_SECONDS}s on 2 CPU disposable; socket was visible in ${VPN_SOCKET_SECONDS}s."
           echo "All smoke checks PASSED."
 
       - name: Cleanup Disposable Smoke Stack
         if: always()
         run: |
           docker logs smoke-app --tail 40 2>/dev/null || true
-          docker rm -f smoke-web-domain smoke-web smoke-app smoke-redis smoke-db smoke-genieacs smoke-mongo >/dev/null 2>&1 || true
+          docker rm -f smoke-web-domain smoke-web smoke-app smoke-vpn smoke-redis smoke-db smoke-genieacs smoke-mongo >/dev/null 2>&1 || true
           docker network rm netsight-smoke >/dev/null 2>&1 || true
+          docker volume rm netsight-smoke-vpn-data netsight-smoke-vpn-sock >/dev/null 2>&1 || true
 
   # ---------------------------------------------------------------------------
   # 3. Promote Tested Digests & Publish Manifest (+ Optional Offline Bundle)
@@ -543,7 +644,7 @@ jobs:
             --commit-sha "${{ needs.build.outputs.short_sha }}" \
             --min-from-version "${{ github.event.inputs.min_from_version || '1.9.0' }}" \
             --requires-acs-setup "${{ github.event.inputs.requires_acs_setup || 'false' }}" \
-            --requires-vpn-restart "${{ needs.build.outputs.vpn_rebuilt }}" \
+            --requires-vpn-restart "${{ needs.build.outputs.vpn_restart_required }}" \
             --app-image "${{ env.APP_IMAGE_NAME }}:${APP_VER}@${{ needs.build.outputs.app_digest }}" \
             --web-image "${{ env.WEB_IMAGE_NAME }}:${APP_VER}@${{ needs.build.outputs.web_digest }}" \
             --vpn-image "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}@${{ needs.build.outputs.vpn_digest }}" \
