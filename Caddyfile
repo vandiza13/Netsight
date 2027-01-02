@@ -35,7 +35,12 @@
     php_fastcgi {$PHP_UPSTREAM:app:9000}
 
     file_server
+}
 
+# Log hanya boleh di level site, tidak di dalam handle. Snippet ini
+# sengaja terpisah dari netsight_web supaya varian domain yang mengimpor
+# handler di dalam handle @health tetap valid untuk Caddy.
+(netsight_log) {
     log {
         output stdout
         format json
@@ -49,10 +54,13 @@
         header_up X-Real-IP {remote}
         flush_interval -1
     }
+
+    import netsight_log
 }
 
 # netsight-http-fallback: entrypoint mengganti blok ini dengan redirect
 # HTTPS bila NETSIGHT_DOMAIN terpasang.
 :80 {
     import netsight_web
+    import netsight_log
 }

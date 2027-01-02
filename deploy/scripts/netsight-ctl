@@ -953,18 +953,69 @@ def wait_for_health(install_dir: Path, timeout_seconds: int = 60) -> Tuple[bool,
     return False, last_reason
 
 
-def wait_for_vpn_socket(compose: List[str], timeout_seconds: int = 30) -> bool:
+def wait_for_vpn_socket(compose: List[str], timeout_seconds: int = 120) -> bool:
+    """
+    Socket agent hidup di volume bersama container vpn dan app, bukan di
+    path host. Cek dari kedua container: vpn membuktikan agent membuat
+    socket, app membuktikan volume bersama benar-benar terlihat aplikasi.
+    Agent dapat lambat pada VPS kecil, jadi tunggu realistis 120 detik.
+    """
     deadline = time.time() + timeout_seconds
+    started = time.time()
+    next_progress = started + 30
     while time.time() < deadline:
-        res = run_cmd(
-            compose + ["exec", "-T", "app", "test", "-S", "/run/netsight-vpn/agent.sock"],
-            check=False,
-            capture=True,
-        )
-        if res.returncode == 0:
+        seen = {}
+        for service in ("vpn", "app"):
+            res = run_cmd(
+                compose + ["exec", "-T", service, "test", "-S", "/run/netsight-vpn/agent.sock"],
+                check=False,
+                capture=True,
+            )
+            seen[service] = res.returncode == 0
+        if seen["vpn"] and seen["app"]:
             return True
+        if time.time() >= next_progress:
+            print(
+                "! Socket VPN belum lengkap "
+                f"(vpn={'ada' if seen['vpn'] else 'belum'}, app={'ada' if seen['app'] else 'belum'}), "
+                "menunggu container..."
+            )
+            next_progress += 30
         time.sleep(2)
     return False
+
+
+def admin_initial_password_path(install_dir: Path) -> Path:
+    return install_dir / "docker" / "secrets" / "admin_initial_password"
+
+
+def persist_admin_initial_password(install_dir: Path, password: str) -> Path:
+    path = admin_initial_password_path(install_dir)
+    write_private_text(path, password + "\n", 0o600)
+    return path
+
+
+def read_admin_initial_password(install_dir: Path) -> str:
+    path = admin_initial_password_path(install_dir)
+    if not path.is_file():
+        return ""
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def admin_password_state(compose: List[str], email: str = "admin@netsight.xyz") -> str:
+    res = run_cmd(
+        compose + ["exec", "-T", "app", "php", "artisan", "netsight:admin-password-state", email],
+        check=False,
+        capture=True,
+    )
+    output = (res.stdout + res.stderr).decode("utf-8", errors="replace")
+    for state in ("NETSIGHT_ADMIN_MUST_CHANGE", "NETSIGHT_ADMIN_CHANGED", "NETSIGHT_ADMIN_MISSING"):
+        if state in output:
+            return state
+    return ""
 
 
 def tighten_env_perms(env_path: Path) -> None:
@@ -1372,25 +1423,46 @@ def cmd_install(args: argparse.Namespace) -> int:
         created_admin_password = (
             admin_password_candidate if "NETSIGHT_ADMIN_CREATED" in seed_output else ""
         )
+        recovered_admin_password = ""
+        admin_password_file = admin_initial_password_path(install_dir)
+        if created_admin_password:
+            # Simpan sebelum health gate. Bila SSH putus atau health gagal,
+            # password awal tidak hilang; file hanya dapat dibaca root.
+            persist_admin_initial_password(install_dir, created_admin_password)
+        elif "NETSIGHT_ADMIN_EXISTS" in seed_output:
+            state = admin_password_state(compose)
+            if state == "NETSIGHT_ADMIN_MUST_CHANGE":
+                recovered_admin_password = read_admin_initial_password(install_dir)
+            elif state == "NETSIGHT_ADMIN_CHANGED" and admin_password_file.is_file():
+                # Password awal sudah diganti, file pemulihan basi wajib dibuang.
+                admin_password_file.unlink()
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "config:cache"])
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "route:cache"])
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "view:cache"])
         if vpn_enabled:
             print("Menunggu socket netsight-vpn siap...")
-            if wait_for_vpn_socket(compose, timeout_seconds=30):
-                run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "netsight:vpn-sync"], check=False)
+            if wait_for_vpn_socket(compose, timeout_seconds=120):
+                if license_key:
+                    run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "netsight:vpn-sync"], check=False)
+                else:
+                    print("Socket VPN siap. Sinkronisasi peer dilewati sampai trial atau lisensi aktif.")
             else:
-                print("! Peringatan: /run/netsight-vpn/agent.sock belum muncul dalam 30 detik — jalankan `netsight:vpn-sync` setelah container vpn siap.")
+                print("! Peringatan: socket VPN belum terlihat dari container vpn dan app dalam 120 detik — periksa log netsight-vpn, lalu jalankan `sudo netsight-ctl doctor`.")
 
         # Health gate: install hanya dinyatakan sukses dan .current_version
         # hanya ditulis sesudah web, DB, supervisor, dan GenieACS sehat.
         print("Memeriksa kesehatan layanan (timeout 120 detik)...")
         healthy, reason = wait_for_health(install_dir, timeout_seconds=120)
         if not healthy:
-            if created_admin_password:
-                print("\nAdmin awal sudah dibuat. Simpan password ini sekarang, hanya dicetak sekali:")
+            shown_password = created_admin_password or recovered_admin_password
+            if shown_password:
+                print("\nAdmin awal sudah dibuat. Password tersimpan untuk pemulihan root:")
                 print(f"  Admin:    admin@netsight.xyz")
-                print(f"  Password: {created_admin_password}")
+                print(f"  Password: {shown_password}")
+                print(f"  File:     {admin_password_file} (mode 0600)")
+            else:
+                print("\nBila password admin awal hilang, reset resmi dari server:")
+                print("  sudo netsight-ctl reset-admin-password")
             raise RuntimeError(
                 f"Instalasi belum sehat: {reason}. .current_version tidak ditulis. "
                 "Periksa `sudo netsight-ctl doctor` dan log container, lalu jalankan ulang installer."
@@ -1400,12 +1472,15 @@ def cmd_install(args: argparse.Namespace) -> int:
         print("\n✓ Instalasi NETSIGHT selesai dan sehat!")
         print(f"  Versi:  v{app_ver}")
         print(f"  Mode:   {'Self-Hosted VPS + VPN' if vpn_enabled else 'On-Premise LAN'}")
-        if created_admin_password:
+        shown_password = created_admin_password or recovered_admin_password
+        if shown_password:
             print("  Admin:    admin@netsight.xyz")
-            print(f"  Password: {created_admin_password}")
-            print("  Simpan password di atas sekarang, hanya dicetak sekali. Wajib ganti saat login pertama.")
+            print(f"  Password: {shown_password}")
+            print(f"  File pemulihan root: {admin_password_file} (mode 0600)")
+            print("  Wajib ganti saat login pertama, lalu hapus file pemulihan tersebut.")
         else:
             print("  Admin:  admin@netsight.xyz (password dan TOTP lama tidak diubah)")
+            print("  Password hilang: sudo netsight-ctl reset-admin-password")
         if domain:
             print(f"  Panel:  https://{domain} (HTTP diarahkan ke HTTPS)")
         else:
@@ -1633,11 +1708,11 @@ def cmd_update(args: argparse.Namespace) -> int:
 
             if update_vpn:
                 print("Menunggu socket netsight-vpn siap...")
-                if wait_for_vpn_socket(compose, timeout_seconds=30):
+                if wait_for_vpn_socket(compose, timeout_seconds=120):
                     print("Menyinkronkan peers VPN...")
                     run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "netsight:vpn-sync"], check=False)
                 else:
-                    print("! Peringatan: socket netsight-vpn belum siap dalam 30 detik.")
+                    print("! Peringatan: socket VPN belum terlihat dari container vpn dan app dalam 120 detik.")
 
             # 7. Healthcheck gate
             print("Memeriksa kesehatan layanan (timeout 60 detik)...")
@@ -1770,6 +1845,36 @@ def cmd_update_geoip(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reset_admin_password(args: argparse.Namespace) -> int:
+    """Reset password admin secara eksplisit dari server, tanpa menyentuh TOTP."""
+    require_root()
+    install_dir = Path(args.dir)
+    email = (args.email or "admin@netsight.xyz").strip().lower()
+    with file_lock(install_dir / ".netsight-ctl.lock"):
+        compose = build_compose_base_cmd(install_dir, is_vpn_enabled(install_dir))
+        candidate = secrets.token_urlsafe(18)
+        password_file = persist_admin_initial_password(install_dir, candidate)
+        res = run_cmd(
+            compose
+            + [
+                "exec", "-T",
+                "-e", f"NETSIGHT_RESET_ADMIN_PASSWORD={candidate}",
+                "app", "php", "artisan", "netsight:reset-admin-password", email,
+            ],
+            check=False,
+            capture=True,
+        )
+        output = (res.stdout + res.stderr).decode("utf-8", errors="replace").strip()
+        if res.returncode != 0 or "NETSIGHT_ADMIN_PASSWORD_RESET" not in output:
+            raise RuntimeError(f"Reset password admin gagal:\n{output}")
+        print("✓ Password admin direset. TOTP lama tidak diubah, sesi API lama dicabut.")
+        print(f"  Admin:    {email}")
+        print(f"  Password: {candidate}")
+        print(f"  File pemulihan root: {password_file} (mode 0600)")
+        print("  Wajib ganti saat login pertama, lalu hapus file pemulihan tersebut.")
+    return 0
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     install_dir = Path(args.dir)
     print(f"Install dir     : {install_dir}")
@@ -1826,6 +1931,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         if env.get("GENIEACS_UI_JWT_SECRET") in ("", "netsight_genieacs_secret_key", "change-me-in-env"):
             print("! Peringatan: GENIEACS_UI_JWT_SECRET masih kosong/default.")
 
+    initial_password = admin_initial_password_path(install_dir)
+    if initial_password.is_file():
+        print(f"! File password admin awal masih ada: {initial_password}. Hapus sesudah password diganti.")
     compose_path = install_dir / "compose.base.yml"
     if compose_path.is_file():
         compose_text = compose_path.read_text(encoding="utf-8")
@@ -1915,6 +2023,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_geo.add_argument("--city-url", default="")
     p_geo.add_argument("--asn-url", default="")
     p_geo.set_defaults(func=cmd_update_geoip)
+
+    p_reset_admin = sub.add_parser(
+        "reset-admin-password",
+        help="Reset password admin dari server tanpa mengubah TOTP",
+    )
+    p_reset_admin.add_argument("--email", default="admin@netsight.xyz")
+    p_reset_admin.set_defaults(func=cmd_reset_admin_password)
 
     p_st = sub.add_parser("status", help="Tampilkan versi & status container")
     p_st.set_defaults(func=cmd_status)

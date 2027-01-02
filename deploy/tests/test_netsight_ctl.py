@@ -334,6 +334,15 @@ class NetsightCtlUnitTests(unittest.TestCase):
         self.assertIn("needsAdminLogin", license_vue)
         self.assertIn("401", license_vue)
         self.assertNotIn("trialKey", license_vue)
+        self.assertIn("admin_initial_password", ctl_src)
+        self.assertIn("persist_admin_initial_password", ctl_src)
+        self.assertIn("reset-admin-password", ctl_src)
+        self.assertIn('for service in ("vpn", "app")', ctl_src)
+        self.assertIn("timeout_seconds=120", ctl_src)
+        self.assertLess(
+            install_src.index("persist_admin_initial_password(install_dir, created_admin_password)"),
+            install_src.index("wait_for_health(install_dir, timeout_seconds=120)"),
+        )
         self.assertNotIn("response.data.license_key", license_vue)
 
 

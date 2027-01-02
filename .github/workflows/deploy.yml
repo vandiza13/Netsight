@@ -282,6 +282,18 @@ jobs:
             test -f /etc/caddy/Caddyfile
             echo "netsight-web hygiene OK."
           '
+          for variant in http domain domain-email; do
+            docker run --rm --entrypoint sh \
+              -e NETSIGHT_CADDY_RENDER_ONLY=1 \
+              -e NETSIGHT_DOMAIN="$([ "$variant" = http ] && echo '' || echo client.example.id)" \
+              -e NETSIGHT_ACME_EMAIL="$([ "$variant" = domain-email ] && echo admin@example.id || echo '')" \
+              "$WEB_REF" -c '
+                netsight-web-entrypoint >/tmp/Caddyfile.rendered
+                caddy adapt --config /tmp/Caddyfile.runtime --adapter caddyfile >/dev/null
+                caddy validate --config /tmp/Caddyfile.runtime --adapter caddyfile
+              '
+            echo "Caddyfile variant $variant valid."
+          done
 
       - name: Boot Disposable Stack & Run Smoke Checks
         env:

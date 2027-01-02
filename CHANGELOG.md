@@ -9,6 +9,12 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.20] - 2027-01-02
+
+- **[FIXED]** Install bersih dengan domain tidak lagi gagal health gate karena Caddy menolak directive `log` di dalam `handle`. Handler web dan log kini snippet terpisah, log hanya di level site untuk HTTP fallback, redirect HTTPS, domain HTTPS, dan ACS. Semua varian Caddyfile runtime divalidasi dengan `caddy adapt` dan `caddy validate` di test dan smoke rilis.
+- **[FIXED]** Installer menunggu socket VPN sampai 120 detik dan memeriksa socket dari container `vpn` serta `app`, bukan path host. Sinkronisasi peer dilewati sampai trial atau lisensi aktif.
+- **[SECURITY]** Password admin awal disimpan sebelum health gate ke `docker/secrets/admin_initial_password` mode 0600, sehingga SSH putus tidak menghilangkan password. Install ulang menampilkan lagi hanya bila password awal belum diganti dan membuang file basi sesudah password diganti. Perintah resmi `sudo netsight-ctl reset-admin-password` mereset password dari server, mencabut sesi API, wajib ganti saat login, dan tidak mengubah TOTP.
+
 ## [1.10.19] - 2027-01-02
 
 - **[SECURITY]** Lisensi kedaluwarsa atau tidak valid kini juga menghentikan pekerjaan latar: polling SNMP router dan OLT, sinkronisasi user PPPoE, sinkronisasi perangkat dan task ACS, operasi bulk ACS, evaluasi alert ACS, agregasi traffic, dan sinkronisasi VPN. Gagal tertutup, data lama tidak dihapus, pekerjaan jalan lagi sesudah lisensi sah. Offline grace yang sama dengan HTTP berlaku, maks 72 jam sejak valid terakhir dan tidak lewat masa lisensi. Watchdog sesi Torch tetap jalan demi keamanan router.

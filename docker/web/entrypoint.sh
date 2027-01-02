@@ -34,17 +34,22 @@ if [ -n "${NETSIGHT_DOMAIN:-}" ]; then
   mv "$dst.tmp" "$dst"
   {
     printf '\n:80 {\n'
+    printf '    import netsight_log\n'
     printf '    @health path /up\n'
     printf '    handle @health {\n        import netsight_web\n    }\n'
     printf '    handle {\n        redir https://%s{uri} permanent\n    }\n' "$NETSIGHT_DOMAIN"
     printf '}\n'
     if [ -n "${NETSIGHT_ACME_EMAIL:-}" ]; then
-      printf '\n%s {\n    tls %s\n    import netsight_web\n}\n' "$NETSIGHT_DOMAIN" "$NETSIGHT_ACME_EMAIL"
+      printf '\n%s {\n    tls %s\n    import netsight_web\n    import netsight_log\n}\n' "$NETSIGHT_DOMAIN" "$NETSIGHT_ACME_EMAIL"
     else
-      printf '\n%s {\n    import netsight_web\n}\n' "$NETSIGHT_DOMAIN"
+      printf '\n%s {\n    import netsight_web\n    import netsight_log\n}\n' "$NETSIGHT_DOMAIN"
     fi
   } >> "$dst"
 else
   echo "PERINGATAN: NETSIGHT_DOMAIN kosong, panel dilayani HTTP plaintext tanpa enkripsi." >&2
+fi
+if [ "${NETSIGHT_CADDY_RENDER_ONLY:-}" = "1" ]; then
+  cat "$dst"
+  exit 0
 fi
 exec caddy run --config "$dst" --adapter caddyfile
