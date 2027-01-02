@@ -383,7 +383,7 @@ jobs:
             -p 127.0.0.1:18081:80 \
             -p 127.0.0.1:18443:443 \
             -e PHP_UPSTREAM=app:9000 \
-            -e NETSIGHT_DOMAIN=netsight.test \
+            -e NETSIGHT_DOMAIN=netsight.local \
             "$WEB_REF"
           for i in $(seq 1 30); do
             if [ "$(docker inspect -f '{{.State.Running}}' smoke-web-domain)" != "true" ]; then
@@ -397,7 +397,7 @@ jobs:
           test "$DOMAIN_UP_CODE" = "200"
           REDIR_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18081/login)"
           test "$REDIR_CODE" = "301" || test "$REDIR_CODE" = "308"
-          HTTPS_UP_CODE="$(curl -ksS --resolve netsight.test:18443:127.0.0.1 -o /dev/null -w '%{http_code}' https://netsight.test:18443/up)"
+          HTTPS_UP_CODE="$(curl -ksS --resolve netsight.local:18443:127.0.0.1 -o /dev/null -w '%{http_code}' https://netsight.local:18443/up)"
           test "$HTTPS_UP_CODE" = "200"
           echo "Domain HTTPS smoke checks PASSED."
 
