@@ -9,7 +9,8 @@ LABEL description="Netsight Built-in Dual-Engine VPN (WireGuard ROS v7 + OpenVPN
 
 ENV VPN_VERSION="${VPN_VERSION}"
 
-RUN apk add --no-cache \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache \
     wireguard-tools \
     openvpn \
     openssl \

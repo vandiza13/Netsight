@@ -43,8 +43,9 @@ ENV APP_VERSION="${APP_VERSION}" \
     PHP_FPM_MAX_SPARE_SERVERS="3" \
     PHP_FPM_MAX_REQUESTS="1000"
 
-# Install system dependencies
-RUN apk add --no-cache \
+# Install system dependencies, sekalian patch paket base Alpine yang fixable.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache \
     postgresql-dev \
     gmp-dev \
     icu-dev \
