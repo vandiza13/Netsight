@@ -194,18 +194,8 @@ jobs:
             echo "restart_required=false" >> "$GITHUB_OUTPUT"
           fi
           echo "Public VPN version: ${PUBLIC_VPN_VERSION:-unknown}; release VPN version: ${{ steps.meta.outputs.vpn_version }}"
-          if [[ "$FORCE" == "true" ]]; then
-            echo "rebuild=true" >> "$GITHUB_OUTPUT"
-          elif docker buildx imagetools inspect "$VPN_TAG" >/dev/null 2>&1; then
-            echo "VPN image $VPN_TAG already exists — reusing without rebuild."
-            EXISTING_DIGEST="$(docker buildx imagetools inspect "$VPN_TAG" | awk '/^Digest:/{print $2; exit}')"
-            echo "rebuild=false" >> "$GITHUB_OUTPUT"
-            echo "existing_digest=${EXISTING_DIGEST}" >> "$GITHUB_OUTPUT"
-          else
-            echo "VPN image $VPN_TAG not found — building new VPN image."
-            echo "rebuild=true" >> "$GITHUB_OUTPUT"
-          fi
-
+          echo "rebuild=true" >> "$GITHUB_OUTPUT"
+          echo "VPN image selalu dibangun ulang agar patch base dan paket ikut rilis."
       - name: Build and push netsight-vpn (conditional)
         id: build_vpn
         if: steps.vpn_check.outputs.rebuild == 'true'
