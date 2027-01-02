@@ -51,6 +51,8 @@
     }
 }
 
+# netsight-http-fallback: entrypoint mengganti blok ini dengan redirect
+# HTTPS bila NETSIGHT_DOMAIN terpasang.
 :80 {
     import netsight_web
 }

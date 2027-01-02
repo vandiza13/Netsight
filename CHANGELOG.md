@@ -9,6 +9,16 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.18] - 2027-01-02
+
+- **[SECURITY]** Admin awal tidak lagi memakai password default. `netsight-ctl` membuat password acak saat fresh install, meneruskannya hanya sebagai env sementara `NETSIGHT_ADMIN_PASSWORD` ke seeder, dan mencetaknya sekali di akhir install. Seeder hanya membuat admin bila belum ada; install ulang tidak mereset password atau TOTP, dan password tidak disimpan plaintext di `.env`.
+- **[FIXED]** Install ulang mempertahankan mode VPN dan domain lama dari `.env` bila prompt dilewati atau non-interactive.
+- **[SECURITY]** Bila domain terpasang, HTTP diarahkan ke HTTPS kecuali probe kesehatan `/up`. Tanpa domain, installer mencetak peringatan keras bahwa panel berjalan HTTP plaintext.
+- **[FIXED]** Install kini melewati health gate web, database, supervisor, dan GenieACS sebelum dinyatakan sukses; `.current_version` hanya ditulis sesudah sehat.
+- **[SECURITY]** Domain berupa alamat IP ditolak dan email ACME divalidasi. File `.env`, `.env.images`, dan secret dibuat dengan permission aman sejak awal; `doctor` menandai `.env` 0644 dan secret yang terlalu terbuka.
+- **[SECURITY]** Kunci lisensi baru dari installer tidak menimpa kunci lama di storage atau `.env` sebelum terverifikasi; `.env` disamakan ke kunci storage yang precedence-nya menang, dan penggantian kunci dilakukan admin dari dashboard.
+- **[SECURITY]** Modal aktivasi mengarahkan login admin dulu bila belum login atau sesi berakhir (401), dan tidak lagi menampilkan kunci lisensi hasil trial.
+
 ## [1.10.17] - 2027-01-02
 
 - **[CHANGED]** Kunci lisensi kini opsional saat install. Prompt boleh dikosongkan untuk melewati aktivasi awal; dashboard dapat dibuka ke modal aktivasi, tetapi API fitur tetap terkunci sampai kunci lisensi dimasukkan atau trial 30 hari diaktifkan dari dashboard.

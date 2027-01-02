@@ -26,11 +26,16 @@
         <h2 class="title">Aktivasi Lisensi Netsight</h2>
         <p class="message">{{ errorMessage }}</p>
 
-        <div v-if="trialKey" class="trial-success">
+        <div v-if="trialActivated" class="trial-success">
           <strong>Trial 30 hari aktif.</strong>
-          <p>Simpan kunci ini untuk instalasi ulang atau pindah server.</p>
-          <code>{{ trialKey }}</code>
+          <p>Dashboard siap dibuka.</p>
           <button class="btn-activate" @click="reloadDashboard">Masuk Dashboard</button>
+        </div>
+
+        <div v-else-if="needsAdminLogin" class="trial-success">
+          <strong>Login sebagai admin dulu.</strong>
+          <p>Aktivasi lisensi dan trial hanya dapat dilakukan admin yang sudah login. Gunakan password admin dari akhir proses install.</p>
+          <button class="btn-activate" @click="goToLogin">Login sebagai Admin</button>
         </div>
 
         <template v-else>
@@ -101,14 +106,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
 import axios from 'axios'
+import { useAuthStore } from '../stores/authStore'
 
 const isVisible = ref(false)
 const errorMessage = ref('Netsight sudah terpasang. Masukkan kunci lisensi atau aktifkan trial 30 hari untuk membuka dashboard.')
 const mode = ref<'license' | 'trial'>('license')
 const licenseKey = ref('')
-const trialKey = ref('')
+const trialActivated = ref(false)
+const router = useRouter()
+const auth = useAuthStore()
+const needsAdminLogin = computed(() => !auth.isAuthenticated || !auth.isAdmin)
 const trial = ref({ business_name: '', whatsapp: '', email: '', website: '' })
 const isLoading = ref(false)
 const submitError = ref('')
@@ -131,6 +141,22 @@ onUnmounted(() => {
 
 const reloadDashboard = () => window.location.reload()
 
+const goToLogin = () => {
+  isVisible.value = false
+  if (router.currentRoute.value.path !== '/login') {
+    router.push('/login')
+  }
+}
+
+const handleUnauthorized = (error: any): boolean => {
+  if (error.response?.status === 401) {
+    submitError.value = 'Sesi admin berakhir. Login sebagai admin dulu untuk aktivasi.'
+    goToLogin()
+    return true
+  }
+  return false
+}
+
 const submitLicense = async () => {
   isLoading.value = true
   submitError.value = ''
@@ -144,7 +170,9 @@ const submitLicense = async () => {
       reloadDashboard()
     }
   } catch (error: any) {
-    submitError.value = error.response?.data?.message || 'Gagal menyimpan lisensi. Pastikan lisensi valid.'
+    if (!handleUnauthorized(error)) {
+      submitError.value = error.response?.data?.message || 'Gagal menyimpan lisensi. Pastikan lisensi valid.'
+    }
   } finally {
     isLoading.value = false
   }
@@ -157,18 +185,17 @@ const submitTrial = async () => {
   try {
     const response = await axios.post('/api/settings/trial-request', trial.value)
 
-    if (response.data.success && response.data.license_key) {
-      trialKey.value = response.data.license_key
+    if (response.data.success) {
+      // Kunci trial tidak ditampilkan di layar; aktivasi sudah tersimpan server.
+      trialActivated.value = true
       errorMessage.value = 'Dashboard siap dibuka.'
     }
   } catch (error: any) {
-    const data = error.response?.data
-    if (data?.license_key) {
-      licenseKey.value = data.license_key
-      mode.value = 'license'
+    if (!handleUnauthorized(error)) {
+      const data = error.response?.data
+      const firstError = data?.errors ? Object.values(data.errors).flat()[0] : null
+      submitError.value = firstError || data?.message || 'Trial belum dapat dibuat. Coba lagi sebentar.'
     }
-    const firstError = data?.errors ? Object.values(data.errors).flat()[0] : null
-    submitError.value = firstError || data?.message || 'Trial belum dapat dibuat. Coba lagi sebentar.'
   } finally {
     isLoading.value = false
   }
@@ -360,16 +387,6 @@ const submitTrial = async () => {
 .trial-success p {
   color: var(--text-secondary, #94a3b8);
   line-height: 1.5;
-}
-
-.trial-success code {
-  display: block;
-  overflow-wrap: anywhere;
-  margin-bottom: 18px;
-  padding: 12px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.3);
-  color: #e2e8f0;
 }
 
 .submit-error {

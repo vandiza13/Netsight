@@ -342,7 +342,7 @@ jobs:
 
           sleep 6
           docker exec smoke-app php artisan migrate --force
-          docker exec smoke-app php artisan db:seed --class=TenantInitialSeeder --force
+          docker exec -e NETSIGHT_ADMIN_PASSWORD="$(openssl rand -base64 24)" smoke-app php artisan db:seed --class=TenantInitialSeeder --force
           docker exec smoke-app php artisan config:cache
           docker exec smoke-app php artisan route:cache
           docker exec smoke-app php artisan view:cache

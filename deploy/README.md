@@ -13,7 +13,7 @@ Lihat aturan lengkap di [VERSIONING.md](./VERSIONING.md). Ringkasnya:
 ## 1. Fresh Install
 
 ### A. Paket Rilis Dibantu Operator (jalur client yang didukung)
-Paket publik resmi berada di `https://install-netsight.vandiza.com`. Installer satu baris mengunduh bundle versi terbaru dan memverifikasi `SHA256SUMS` sebelum menjalankan `netsight-ctl`. Kunci lisensi opsional saat install dan dapat dilewati dengan Enter. Dashboard tetap terkunci sampai kunci trial atau lisensi sah diaktifkan.
+Paket publik resmi berada di `https://install-netsight.vandiza.com`. Installer satu baris mengunduh bundle versi terbaru dan memverifikasi `SHA256SUMS` sebelum menjalankan `netsight-ctl`. Kunci lisensi opsional saat install dan dapat dilewati dengan Enter. Installer juga menanyakan mode deployment dan domain panel; prompt yang dilewati pada install ulang mempertahankan mode dan domain lama. Di akhir fresh install, password admin acak dicetak sekali, simpan segera. Login sebagai admin dengan password itu, lalu aktifkan trial atau lisensi dari dashboard. Dashboard tetap terkunci sampai kunci trial atau lisensi sah diaktifkan. Tanpa domain panel berjalan HTTP plaintext dan installer mencetak peringatan keras; jangan buka port panel ke internet tanpa HTTPS.
 
 ```bash
 curl -sSL https://install-netsight.vandiza.com/install.sh | sudo bash

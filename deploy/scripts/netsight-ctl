@@ -12,6 +12,7 @@ import argparse
 import base64
 import contextlib
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -154,6 +155,57 @@ def resolve_install_license(supplied: str, existing: str) -> str:
     return (supplied or "").strip() or (existing or "").strip()
 
 
+def resolve_install_license_key(
+    supplied: str, existing_env: str, existing_storage: str
+) -> Tuple[str, str]:
+    """
+    Tentukan kunci lisensi efektif saat install tanpa menimpa kunci lama.
+
+    Precedence aplikasi: storage/app/license.key (volume storage_app) menang
+    atas LICENSE_KEY di .env. Installer menyamakan .env ke kunci storage bila
+    ada. Kunci baru dari installer tidak pernah menimpa kunci lama yang sudah
+    ada, karena installer tidak memverifikasinya ke Central; penggantian
+    kunci dilakukan admin dari dashboard, yang memverifikasi kunci baru
+    sebelum menyimpannya ke storage. Mengembalikan (kunci_efektif, peringatan).
+    """
+    supplied = (supplied or "").strip()
+    existing_env = (existing_env or "").strip()
+    existing_storage = (existing_storage or "").strip()
+    if existing_storage:
+        warning = ""
+        if supplied and supplied != existing_storage:
+            warning = (
+                "Kunci lisensi baru dari installer tidak diterapkan karena instalasi "
+                "sudah punya kunci aktif di storage. Ganti kunci sebagai admin dari "
+                "dashboard agar kunci baru terverifikasi sebelum disimpan."
+            )
+        return existing_storage, warning
+    if existing_env:
+        warning = ""
+        if supplied and supplied != existing_env:
+            warning = (
+                "Kunci lisensi baru dari installer tidak diterapkan karena .env "
+                "sudah punya kunci lama. Ganti kunci sebagai admin dari dashboard "
+                "agar kunci baru terverifikasi sebelum disimpan."
+            )
+        return existing_env, warning
+    return supplied, ""
+
+
+def resolve_install_mode(supplied_mode: str, existing_env: Dict[str, str]) -> str:
+    """
+    Mode eksplisit menang. Tanpa mode eksplisit (prompt dilewati atau
+    non-interactive), pertahankan mode VPN lama dari .env; fresh install
+    tanpa .env lama memakai LAN.
+    """
+    if supplied_mode in ("lan", "vps-vpn"):
+        return supplied_mode
+    if "VPN_ENABLED" in existing_env:
+        enabled = existing_env.get("VPN_ENABLED", "").strip().lower() in ("1", "true", "yes", "on")
+        return "vps-vpn" if enabled else "lan"
+    return "lan"
+
+
 def machine_fingerprint(paths: Optional[List[Path]] = None) -> str:
     """Hash stable host identifiers; raw machine identifiers never leave the host."""
     candidates = paths or [
@@ -197,9 +249,33 @@ def validate_domain(domain: str) -> str:
     domain = domain.strip().lower().rstrip(".")
     if not domain:
         return ""
+    try:
+        ipaddress.ip_address(domain.strip("[]"))
+    except ValueError:
+        pass
+    else:
+        raise ValueError(
+            f"Domain tidak boleh berupa alamat IP ({domain!r}); "
+            "gunakan nama domain yang DNS-nya mengarah ke server untuk HTTPS."
+        )
     if len(domain) > 253 or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+", domain):
         raise ValueError(f"Domain tidak valid: {domain!r}")
+    if domain.rsplit(".", 1)[-1].isdigit():
+        raise ValueError(f"Domain tidak valid: {domain!r}")
     return domain
+
+
+def validate_acme_email(email: str) -> str:
+    email = (email or "").strip()
+    if not email:
+        return ""
+    if len(email) > 254 or not re.fullmatch(
+        r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+        r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+",
+        email,
+    ):
+        raise ValueError(f"Email ACME tidak valid: {email!r}")
+    return email
 
 
 def port_in_use(port: int, udp: bool = False) -> bool:
@@ -762,16 +838,21 @@ def restore_database_from_archive(install_dir: Path, archive_path: Path) -> None
             if src.is_file():
                 shutil.copy2(src, install_dir / rel)
         env_path = install_dir / ".env"
-        env_path.write_text(ensure_license_public_key(env_path.read_text(encoding="utf-8")), encoding="utf-8")
+        write_private_text(
+            env_path,
+            ensure_license_public_key(env_path.read_text(encoding="utf-8")),
+            0o640,
+        )
         tighten_env_perms(env_path)
         secrets_src = stage / "secrets"
         secrets_dst = install_dir / "docker" / "secrets"
         if secrets_dst.exists():
             shutil.rmtree(secrets_dst)
-        shutil.copytree(secrets_src, secrets_dst)
-        for secret in secrets_dst.iterdir():
+        secrets_dst.mkdir(parents=True, exist_ok=True)
+        os.chmod(secrets_dst, 0o700)
+        for secret in secrets_src.iterdir():
             if secret.is_file():
-                os.chmod(secret, 0o600)
+                write_private_text(secrets_dst / secret.name, secret.read_text(encoding="utf-8"), 0o600)
 
         compose = build_compose_base_cmd(install_dir, is_vpn_enabled(install_dir))
         run_cmd(compose + ["up", "-d", "--no-build", "db", "redis", "mongodb"])
@@ -805,6 +886,11 @@ def restore_database_from_archive(install_dir: Path, archive_path: Path) -> None
         print("✓ PostgreSQL, MongoDB, config, secrets, dan volume berhasil direstore.")
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        return None
+
+
 def wait_for_health(install_dir: Path, timeout_seconds: int = 60) -> Tuple[bool, str]:
     env = load_env(install_dir)
     http_port = env.get("HTTP_PORT", "80")
@@ -813,10 +899,14 @@ def wait_for_health(install_dir: Path, timeout_seconds: int = 60) -> Tuple[bool,
     last_reason = "timeout"
 
     while time.time() < deadline:
-        # 1. Check /up via web container
+        # 1. Check /up via web container (tanpa mengikuti redirect HTTPS,
+        # supaya redirect domain tidak menyamarkan web yang belum sehat)
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{http_port}/up", timeout=3) as resp:
+            opener = urllib.request.build_opener(_NoRedirectHandler())
+            with opener.open(f"http://127.0.0.1:{http_port}/up", timeout=3) as resp:
                 web_ok = resp.status == 200
+                if not web_ok:
+                    last_reason = f"GET /up mengembalikan HTTP {resp.status}"
         except Exception as exc:
             web_ok = False
             last_reason = f"GET /up gagal: {exc}"
@@ -888,14 +978,79 @@ def tighten_env_perms(env_path: Path) -> None:
         pass
 
 
+def write_private_text(path: Path, text: str, mode: int = 0o640) -> None:
+    """
+    Tulis file dengan permission aman sejak dibuat: mode dipasang lewat
+    os.open/fchmod sebelum isi ditulis, jadi tidak ada jendela 0644/0666
+    dari umask, dan file lama yang longgar langsung diperketat.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fd = -1
+            fh.write(text)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def env_perm_issue(mode: int) -> str:
+    """Kembalikan pesan masalah bila mode .env lebih longgar dari 0640."""
+    if mode & 0o007:
+        return f"permission {mode:04o} terlalu terbuka untuk .env (target 0640)"
+    if mode & 0o020:
+        return f"permission {mode:04o} memberi grup hak tulis ke .env (target 0640)"
+    return ""
+
+
 def write_secret_if_missing(path: Path, value: str) -> None:
     if not path.is_file():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(value + "\n", encoding="utf-8")
         try:
-            os.chmod(path, 0o600)
+            os.chmod(path.parent, 0o700)
         except OSError:
             pass
+        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fd = -1
+                fh.write(value + "\n")
+        finally:
+            if fd >= 0:
+                os.close(fd)
+
+
+def read_storage_license_key(install_dir: Path) -> str:
+    """
+    Baca kunci lisensi dari volume storage_app (storage/app/license.key),
+    yang precedence-nya di aplikasi menang atas LICENSE_KEY di .env.
+    Mengembalikan string kosong bila volume/file belum ada atau tidak terbaca.
+    """
+    compose = build_compose_base_cmd(install_dir, is_vpn_enabled(install_dir))
+    try:
+        vol_name = compose_volume_name(compose, "storage_app")
+        if not vol_name:
+            return ""
+        res = run_cmd(
+            ["docker", "volume", "inspect", "--format", "{{.Mountpoint}}", vol_name],
+            check=False,
+            capture=True,
+        )
+    except OSError:
+        return ""
+    if res.returncode != 0:
+        return ""
+    mountpoint = res.stdout.decode("utf-8", errors="replace").strip()
+    if not mountpoint:
+        return ""
+    key_path = Path(mountpoint) / "license.key"
+    try:
+        return key_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
 
 
 # =============================================================================
@@ -1014,16 +1169,6 @@ def cmd_install(args: argparse.Namespace) -> int:
             ).strip()
 
         mode = args.mode
-        if not mode:
-            if args.non_interactive:
-                mode = "lan"
-            else:
-                print("\nPilih Mode Deployment Netsight:")
-                print("  1) On-Premise (LAN Langsung, tanpa Built-in VPN) [Default]")
-                print("  2) Self-Hosted VPS / Multi-POP (Built-in WireGuard ROS v7 + OpenVPN ROS v6)")
-                choice = input("Pilihan Anda [1/2] (default: 1): ").strip() or "1"
-                mode = "vps-vpn" if choice == "2" else "lan"
-        vpn_enabled = mode == "vps-vpn"
 
         # Copy canonical compose & env.defaults from installer source if present.
         # Support repo layout (deploy/scripts), install.sh layout
@@ -1048,20 +1193,60 @@ def cmd_install(args: argparse.Namespace) -> int:
         else:
             env_text = defaults_text
 
-        existing_license_key = parse_env_text(env_text).get("LICENSE_KEY", "")
-        license_key = resolve_install_license(supplied_license_key, existing_license_key)
+        existing_env = parse_env_text(env_text)
+        if not mode and not args.non_interactive:
+            default_mode = resolve_install_mode("", existing_env)
+            default_choice = "2" if default_mode == "vps-vpn" else "1"
+            print("\nPilih Mode Deployment Netsight:")
+            print("  1) On-Premise (LAN Langsung, tanpa Built-in VPN)")
+            print("  2) Self-Hosted VPS / Multi-POP (Built-in WireGuard ROS v7 + OpenVPN ROS v6)")
+            choice = input(
+                f"Pilihan Anda [1/2] (Enter untuk pertahankan mode lama, default: {default_choice}): "
+            ).strip()
+            if choice == "2":
+                mode = "vps-vpn"
+            elif choice == "1":
+                mode = "lan"
+            else:
+                mode = default_mode
+        else:
+            # Non-interactive / prompt dilewati: pertahankan mode VPN lama.
+            mode = resolve_install_mode(mode, existing_env)
+        vpn_enabled = mode == "vps-vpn"
+
+        existing_license_key = existing_env.get("LICENSE_KEY", "")
+        storage_license_key = read_storage_license_key(install_dir)
+        license_key, license_warning = resolve_install_license_key(
+            supplied_license_key, existing_license_key, storage_license_key
+        )
+        if license_warning:
+            print(f"! {license_warning}")
         env_text = set_env_value(env_text, "LICENSE_KEY", license_key)
         env_text = set_env_value(env_text, "VPN_ENABLED", "true" if vpn_enabled else "false")
         env_text = ensure_license_public_key(env_text)
         env_text = ensure_machine_fingerprint(env_text)
+        # Password admin awal tidak pernah disimpan di .env.
+        if "NETSIGHT_ADMIN_PASSWORD" in parse_env_text(env_text):
+            env_text = set_env_value(env_text, "NETSIGHT_ADMIN_PASSWORD", "")
+        existing_domain = validate_domain(existing_env.get("NETSIGHT_DOMAIN", ""))
         domain = validate_domain(args.domain or "")
         if not domain and not args.non_interactive:
-            domain = validate_domain(input("Domain panel untuk HTTPS (kosongkan untuk LAN HTTP): ").strip())
+            prompt = (
+                f"Domain panel untuk HTTPS (Enter untuk pertahankan {existing_domain}): "
+                if existing_domain
+                else "Domain panel untuk HTTPS (kosongkan untuk LAN HTTP): "
+            )
+            domain = validate_domain(input(prompt).strip())
+        if not domain:
+            domain = existing_domain
+        acme_email = validate_acme_email(args.acme_email or "") or validate_acme_email(
+            existing_env.get("NETSIGHT_ACME_EMAIL", "")
+        )
         if domain:
             env_text = set_env_value(env_text, "NETSIGHT_DOMAIN", domain)
             env_text = set_env_value(env_text, "APP_URL", f"https://{domain}")
-            if args.acme_email:
-                env_text = set_env_value(env_text, "NETSIGHT_ACME_EMAIL", args.acme_email)
+        if acme_email:
+            env_text = set_env_value(env_text, "NETSIGHT_ACME_EMAIL", acme_email)
 
         parsed = parse_env_text(env_text)
         if not parsed.get("GENIEACS_NBI_SECRET") or parsed.get("GENIEACS_NBI_SECRET") == "netsight_genieacs_secret_key":
@@ -1087,7 +1272,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         # Idempotent rerun on an existing Netsight host legitimately owns its ports.
         if not (install_dir / ".current_version").is_file() and issues:
             raise RuntimeError("Preflight install gagal:\n - " + "\n - ".join(issues))
-        env_path.write_text(env_text, encoding="utf-8")
+        write_private_text(env_path, env_text, 0o640)
         tighten_env_perms(env_path)
 
         # Generate Docker secrets once (idempotent)
@@ -1145,11 +1330,11 @@ def cmd_install(args: argparse.Namespace) -> int:
                 for ref in ([images["app"], images["web"], images["genieacs"]] + ([images["vpn"]] if vpn_enabled else [])):
                     run_cmd(["docker", "pull", ref])
 
-        (install_dir / ".env.images").write_text(
+        write_private_text(
+            install_dir / ".env.images",
             format_env_images(images["app"], images["web"], images["vpn"], app_ver, vpn_ver, images["genieacs"]),
-            encoding="utf-8",
+            0o640,
         )
-        (install_dir / ".current_version").write_text(app_ver + "\n", encoding="utf-8")
 
         ensure_updater_layout(install_dir)
         install_host_updater(install_dir)
@@ -1165,7 +1350,28 @@ def cmd_install(args: argparse.Namespace) -> int:
             time.sleep(2)
 
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "migrate", "--force"])
-        run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "db:seed", "--class=TenantInitialSeeder", "--force"])
+        # Password admin awal di-generate acak dan diteruskan hanya sebagai
+        # env sementara ke proses seeder, tidak disimpan plaintext di .env.
+        # Seeder hanya membuat admin bila belum ada; install ulang tidak
+        # mereset password/TOTP dan kandidat password ini dibuang.
+        admin_password_candidate = secrets.token_urlsafe(18)
+        seed_res = run_cmd(
+            compose
+            + [
+                "exec", "-T",
+                "-e", f"NETSIGHT_ADMIN_PASSWORD={admin_password_candidate}",
+                "app", "php", "artisan", "db:seed",
+                "--class=TenantInitialSeeder", "--force",
+            ],
+            check=False,
+            capture=True,
+        )
+        seed_output = (seed_res.stdout + seed_res.stderr).decode("utf-8", errors="replace")
+        if seed_res.returncode != 0:
+            raise RuntimeError(f"Seeder admin awal gagal:\n{seed_output.strip()}")
+        created_admin_password = (
+            admin_password_candidate if "NETSIGHT_ADMIN_CREATED" in seed_output else ""
+        )
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "config:cache"])
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "route:cache"])
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "view:cache"])
@@ -1176,14 +1382,41 @@ def cmd_install(args: argparse.Namespace) -> int:
             else:
                 print("! Peringatan: /run/netsight-vpn/agent.sock belum muncul dalam 30 detik — jalankan `netsight:vpn-sync` setelah container vpn siap.")
 
-        print("\n✓ Instalasi NETSIGHT selesai!")
+        # Health gate: install hanya dinyatakan sukses dan .current_version
+        # hanya ditulis sesudah web, DB, supervisor, dan GenieACS sehat.
+        print("Memeriksa kesehatan layanan (timeout 120 detik)...")
+        healthy, reason = wait_for_health(install_dir, timeout_seconds=120)
+        if not healthy:
+            if created_admin_password:
+                print("\nAdmin awal sudah dibuat. Simpan password ini sekarang, hanya dicetak sekali:")
+                print(f"  Admin:    admin@netsight.xyz")
+                print(f"  Password: {created_admin_password}")
+            raise RuntimeError(
+                f"Instalasi belum sehat: {reason}. .current_version tidak ditulis. "
+                "Periksa `sudo netsight-ctl doctor` dan log container, lalu jalankan ulang installer."
+            )
+        (install_dir / ".current_version").write_text(app_ver + "\n", encoding="utf-8")
+
+        print("\n✓ Instalasi NETSIGHT selesai dan sehat!")
         print(f"  Versi:  v{app_ver}")
         print(f"  Mode:   {'Self-Hosted VPS + VPN' if vpn_enabled else 'On-Premise LAN'}")
-        print("  Admin:  admin@netsight.xyz / admin (wajib ganti password saat login pertama)")
-        if license_key:
-            print("  Lisensi: kunci dimasukkan; aktivasi diverifikasi saat dashboard dibuka.")
+        if created_admin_password:
+            print("  Admin:    admin@netsight.xyz")
+            print(f"  Password: {created_admin_password}")
+            print("  Simpan password di atas sekarang, hanya dicetak sekali. Wajib ganti saat login pertama.")
         else:
-            print("  Lisensi: belum diaktifkan. Dashboard terkunci sampai kunci trial atau lisensi dimasukkan.")
+            print("  Admin:  admin@netsight.xyz (password dan TOTP lama tidak diubah)")
+        if domain:
+            print(f"  Panel:  https://{domain} (HTTP diarahkan ke HTTPS)")
+        else:
+            print("  Panel:  http://<IP-server> (HTTP plaintext)")
+            print("  ! PERINGATAN KERAS: tanpa domain, panel berjalan HTTP plaintext tanpa enkripsi.")
+            print("    Password, sesi login, dan data panel dapat dibaca di jaringan. Jangan buka")
+            print("    port panel ke internet; pasang domain untuk HTTPS atau batasi hanya ke LAN tepercaya.")
+        if license_key:
+            print("  Lisensi: kunci tersimpan; aktivasi diverifikasi saat dashboard dibuka.")
+        else:
+            print("  Lisensi: belum diaktifkan. Login sebagai admin, lalu aktifkan trial atau lisensi dari dashboard.")
             print("  Trial:   https://netsight.xyz/#trial")
     return 0
 
@@ -1345,7 +1578,7 @@ def cmd_update(args: argparse.Namespace) -> int:
             )
             merged = ensure_license_public_key(merged)
             merged = ensure_machine_fingerprint(merged)
-            env_path.write_text(merged, encoding="utf-8")
+            write_private_text(env_path, merged, 0o640)
             tighten_env_perms(env_path)
             if added:
                 print(f"✓ Menambahkan env key baru ke .env: {', '.join(added)}")
@@ -1567,12 +1800,22 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     env_path = install_dir / ".env"
     if env_path.is_file():
-        mode = oct(env_path.stat().st_mode & 0o777)
-        if mode == "0o666":
-            print("✗ .env memiliki permission 0666 (terlalu terbuka — ubah ke 0640).")
-            issues.append(".env world-writable")
+        mode = env_path.stat().st_mode & 0o777
+        issue = env_perm_issue(mode)
+        if issue:
+            print(f"✗ .env {issue}. Jalankan: chmod 0640 {env_path}")
+            issues.append(".env permission terlalu terbuka")
         else:
-            print(f"✓ Permission .env aman ({mode}).")
+            print(f"✓ Permission .env aman ({mode:04o}).")
+
+    secrets_dir = install_dir / "docker" / "secrets"
+    if secrets_dir.is_dir():
+        for secret in sorted(secrets_dir.iterdir()):
+            if secret.is_file():
+                smode = secret.stat().st_mode & 0o777
+                if smode & 0o077:
+                    print(f"✗ Secret {secret.name} permission {smode:04o} terlalu terbuka (target 0600).")
+                    issues.append(f"secret {secret.name} permission terlalu terbuka")
 
         env = load_env(install_dir)
         if not env.get("NETSIGHT_PUBLIC_KEY") and env.get("APP_ENV") == "production":

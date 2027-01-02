@@ -49,11 +49,27 @@ done
 prompt_tty() { local label="$1" value=""; if { exec 3<>/dev/tty; } 2>/dev/null; then printf '%s' "$label" >&3; IFS= read -r value <&3 || true; exec 3>&-; fi; printf '%s' "$value"; }
 [ -n "$LICENSE" ] || LICENSE="$(prompt_tty 'Kunci Lisensi Netsight (opsional, tekan Enter untuk skip): ')"
 LICENSE_ARGS=(); if [ -n "$LICENSE" ]; then LICENSE_ARGS=(--license "$LICENSE"); else echo "Kunci lisensi dilewati. Dashboard tetap terkunci sampai kunci trial atau lisensi diaktifkan."; fi
-if [ -z "$MODE" ]; then
-  if { exec 3<>/dev/tty; } 2>/dev/null; then exec 3>&-; echo "Pilih mode: 1) LAN langsung  2) VPS VPN untuk MikroTik di balik NAT" > /dev/tty; fi
-  choice="$(prompt_tty 'Pilihan [1/2] (default 1): ')"; if [ "$choice" = "2" ]; then MODE="vps-vpn"; else MODE="lan"; fi
+# Install ulang: prompt yang dilewati mempertahankan mode dan domain lama
+# dari .env (netsight-ctl yang memutuskan bila --mode/--domain tidak dikirim).
+EXISTING_VPN=""; EXISTING_DOMAIN=""
+if [ -f "$INSTALL_DIR/.env" ]; then
+  EXISTING_VPN="$(grep -E '^VPN_ENABLED=' "$INSTALL_DIR/.env" | tail -n 1 | cut -d= -f2- || true)"
+  EXISTING_DOMAIN="$(grep -E '^NETSIGHT_DOMAIN=' "$INSTALL_DIR/.env" | tail -n 1 | cut -d= -f2- || true)"
 fi
-if [ -z "$DOMAIN" ]; then DOMAIN="$(prompt_tty 'Domain panel untuk HTTPS (kosongkan untuk LAN HTTP): ')"; fi
+if [ -z "$MODE" ]; then
+  default_choice=1; case "$EXISTING_VPN" in true|1|yes|on) default_choice=2 ;; esac
+  if { exec 3<>/dev/tty; } 2>/dev/null; then exec 3>&-; echo "Pilih mode: 1) LAN langsung  2) VPS VPN untuk MikroTik di balik NAT" > /dev/tty; fi
+  choice="$(prompt_tty "Pilihan [1/2] (Enter untuk pertahankan mode lama, default $default_choice): ")"
+  if [ "$choice" = "2" ]; then MODE="vps-vpn"; elif [ "$choice" = "1" ]; then MODE="lan"; fi
+fi
+if [ -z "$DOMAIN" ]; then
+  if [ -n "$EXISTING_DOMAIN" ]; then
+    DOMAIN="$(prompt_tty "Domain panel untuk HTTPS (Enter untuk pertahankan $EXISTING_DOMAIN): ")"
+  else
+    DOMAIN="$(prompt_tty 'Domain panel untuk HTTPS (kosongkan untuk LAN HTTP plaintext): ')"
+  fi
+fi
+MODE_ARGS=(); if [ -n "$MODE" ]; then MODE_ARGS=(--mode "$MODE"); fi
 mkdir -p "$INSTALL_DIR/scripts" "$INSTALL_DIR/docker" "$INSTALL_DIR/releases"
 # Paket lokal/offline
 if [ -n "$BUNDLE_ARG" ]; then
@@ -66,8 +82,8 @@ if [ -n "$BUNDLE_ARG" ]; then
   copy_local "$SCRIPT_DIR/docker/mongo-init.js" "$SCRIPT_DIR/mongo-init.js" "$INSTALL_DIR/docker/mongo-init.js"
   chmod +x "$INSTALL_DIR/scripts/netsight-ctl" "$INSTALL_DIR/scripts/netsight-updater.py"
   ln -sf "$INSTALL_DIR/scripts/netsight-ctl" /usr/local/bin/netsight-ctl
-  if [ -n "$DOMAIN" ]; then exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" --mode "$MODE" --domain "$DOMAIN" --non-interactive "${ARGS[@]}";
-  else exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" --mode "$MODE" --non-interactive "${ARGS[@]}"; fi
+  if [ -n "$DOMAIN" ]; then exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" "${MODE_ARGS[@]}" --domain "$DOMAIN" --non-interactive "${ARGS[@]}";
+  else exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" "${MODE_ARGS[@]}" --non-interactive "${ARGS[@]}"; fi
 fi
 # Publik online: latest.json penunjuk, semua file wajib cocok SHA256SUMS.
 STAGE="$(mktemp -d "$INSTALL_DIR/releases/.download.XXXXXX")"; trap 'rm -rf "$STAGE"' EXIT
@@ -113,6 +129,6 @@ sed -i 's/\r$//' "$INSTALL_DIR/scripts/netsight-ctl"
 chmod +x "$INSTALL_DIR/scripts/netsight-ctl" "$INSTALL_DIR/scripts/netsight-updater.py"
 ln -sf "$INSTALL_DIR/scripts/netsight-ctl" /usr/local/bin/netsight-ctl
 rm -rf "$STAGE"; trap - EXIT
-echo "[4/4] Memasang Netsight v${VERSION} mode ${MODE}..."
-if [ -n "$DOMAIN" ]; then exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" --mode "$MODE" --domain "$DOMAIN" --manifest "$RELEASE_DIR/release-manifest.json" --bundle "$RELEASE_DIR/$BUNDLE_NAME" --non-interactive "${ARGS[@]}";
-else exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" --mode "$MODE" --manifest "$RELEASE_DIR/release-manifest.json" --bundle "$RELEASE_DIR/$BUNDLE_NAME" --non-interactive "${ARGS[@]}"; fi
+echo "[4/4] Memasang Netsight v${VERSION}${MODE:+ mode $MODE}..."
+if [ -n "$DOMAIN" ]; then exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" "${MODE_ARGS[@]}" --domain "$DOMAIN" --manifest "$RELEASE_DIR/release-manifest.json" --bundle "$RELEASE_DIR/$BUNDLE_NAME" --non-interactive "${ARGS[@]}";
+else exec /usr/local/bin/netsight-ctl --dir "$INSTALL_DIR" install "${LICENSE_ARGS[@]}" "${MODE_ARGS[@]}" --manifest "$RELEASE_DIR/release-manifest.json" --bundle "$RELEASE_DIR/$BUNDLE_NAME" --non-interactive "${ARGS[@]}"; fi

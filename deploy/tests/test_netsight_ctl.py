@@ -264,5 +264,78 @@ class NetsightCtlUnitTests(unittest.TestCase):
                 ctl.safe_extract_tar(archive, Path(tmp) / "out")
 
 
+    def test_validate_domain_rejects_ip_and_acme_email(self):
+        for ip in ("192.168.1.10", "10.0.0.1", "[2001:db8::1]", "999.1.1.1"):
+            with self.assertRaises(ValueError):
+                ctl.validate_domain(ip)
+        self.assertEqual(ctl.validate_acme_email(" admin@example.id "), "admin@example.id")
+        self.assertEqual(ctl.validate_acme_email(""), "")
+        for bad in ("bukan-email", "admin@", "admin@example", "a b@example.id", "admin@@example.id"):
+            with self.assertRaises(ValueError):
+                ctl.validate_acme_email(bad)
+
+    def test_reinstall_preserves_vpn_mode_when_prompt_skipped(self):
+        self.assertEqual(ctl.resolve_install_mode("", {"VPN_ENABLED": "true"}), "vps-vpn")
+        self.assertEqual(ctl.resolve_install_mode("", {"VPN_ENABLED": "false"}), "lan")
+        self.assertEqual(ctl.resolve_install_mode("", {}), "lan")
+        self.assertEqual(ctl.resolve_install_mode("lan", {"VPN_ENABLED": "true"}), "lan")
+        self.assertEqual(ctl.resolve_install_mode("vps-vpn", {"VPN_ENABLED": "false"}), "vps-vpn")
+
+    def test_install_license_key_never_overwrites_existing_unverified(self):
+        key, warn = ctl.resolve_install_license_key("NS-NEW", "NS-ENV", "NS-STORAGE")
+        self.assertEqual(key, "NS-STORAGE")
+        self.assertIn("tidak diterapkan", warn)
+        key, warn = ctl.resolve_install_license_key("", "NS-ENV", "NS-STORAGE")
+        self.assertEqual((key, warn), ("NS-STORAGE", ""))
+        key, warn = ctl.resolve_install_license_key("NS-NEW", "NS-ENV", "")
+        self.assertEqual(key, "NS-ENV")
+        self.assertIn("tidak diterapkan", warn)
+        key, warn = ctl.resolve_install_license_key("NS-NEW", "", "")
+        self.assertEqual((key, warn), ("NS-NEW", ""))
+        key, warn = ctl.resolve_install_license_key("", "", "")
+        self.assertEqual((key, warn), ("", ""))
+
+    def test_write_private_text_and_doctor_perm_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            env_path.write_text("OLD=1\n", encoding="utf-8")
+            os.chmod(env_path, 0o644)
+            ctl.write_private_text(env_path, "NEW=1\n", 0o640)
+            self.assertEqual(env_path.stat().st_mode & 0o777, 0o640)
+            secret = Path(tmp) / "docker" / "secrets" / "db_password"
+            ctl.write_secret_if_missing(secret, "rahasia")
+            self.assertEqual(secret.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(secret.parent.stat().st_mode & 0o777, 0o700)
+        self.assertIn("0644", ctl.env_perm_issue(0o644))
+        self.assertIn("0666", ctl.env_perm_issue(0o666))
+        self.assertEqual(ctl.env_perm_issue(0o640), "")
+        self.assertEqual(ctl.env_perm_issue(0o600), "")
+
+    def test_admin_seeder_and_install_health_gate_contract(self):
+        repo = SCRIPT_PATH.parent.parent.parent
+        seeder = (repo / "database" / "seeders" / "TenantInitialSeeder.php").read_text(encoding="utf-8")
+        self.assertIn("NETSIGHT_ADMIN_PASSWORD", seeder)
+        self.assertIn("NETSIGHT_ADMIN_EXISTS", seeder)
+        self.assertNotIn("updateOrCreate", seeder)
+        self.assertNotIn("Hash::make('admin')", seeder)
+        ctl_src = SCRIPT_PATH.read_text(encoding="utf-8")
+        self.assertIn("NETSIGHT_ADMIN_CREATED", ctl_src)
+        self.assertIn("PERINGATAN KERAS", ctl_src)
+        install_src = ctl_src.split("def cmd_install(", 1)[1].split("def cmd_check(", 1)[0]
+        self.assertLess(
+            install_src.index("wait_for_health(install_dir, timeout_seconds=120)"),
+            install_src.index('".current_version").write_text'),
+        )
+        self.assertNotIn("admin@netsight.xyz / admin", ctl_src)
+        entrypoint = (repo / "docker" / "web" / "entrypoint.sh").read_text(encoding="utf-8")
+        self.assertIn("redir https://", entrypoint)
+        self.assertIn("tidak boleh berupa alamat IP", entrypoint)
+        license_vue = (repo / "resources" / "js" / "components" / "LicenseError.vue").read_text(encoding="utf-8")
+        self.assertIn("needsAdminLogin", license_vue)
+        self.assertIn("401", license_vue)
+        self.assertNotIn("trialKey", license_vue)
+        self.assertNotIn("response.data.license_key", license_vue)
+
+
 if __name__ == "__main__":
     unittest.main()
