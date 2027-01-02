@@ -1,5 +1,6 @@
 import importlib.machinery
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -48,6 +49,8 @@ class SecurityPinsTest(unittest.TestCase):
         self.assertNotIn("mongo:6 --", workflow)
         self.assertNotIn("alpine:3.20", workflow)
         self.assertTrue((ROOT / ".github/dependabot.yml").is_file())
+        for action in re.findall(r"uses:\s*([^\s#]+)", workflow):
+            self.assertRegex(action, r"@[0-9a-f]{40}$")
 
 
 if __name__ == "__main__":
