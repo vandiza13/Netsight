@@ -376,6 +376,40 @@ jobs:
           echo "$LIC_BODY" | grep -q "LICENSE_EXPIRED"
           ! echo "$LIC_BODY" | grep -q "Warning:"
 
+          # Disposable domain variant: regresi v1.10.19 web Restarting karena
+          # log di dalam handle. Buktikan container domain tetap hidup,
+          # HTTP /up sehat, HTTP lain redirect HTTPS, dan HTTPS melayani /up.
+          docker run -d --name smoke-web-domain --network netsight-smoke \
+            -p 127.0.0.1:18081:80 \
+            -p 127.0.0.1:18443:443 \
+            -e PHP_UPSTREAM=app:9000 \
+            -e NETSIGHT_DOMAIN=netsight.test \
+            "$WEB_REF"
+          for i in $(seq 1 30); do
+            if [ "$(docker inspect -f '{{.State.Running}}' smoke-web-domain)" != "true" ]; then
+              docker logs smoke-web-domain --tail 80
+              exit 1
+            fi
+            DOMAIN_UP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18081/up || true)"
+            [ "$DOMAIN_UP_CODE" = "200" ] && break
+            sleep 2
+          done
+          test "$DOMAIN_UP_CODE" = "200"
+          REDIR_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18081/login)"
+          test "$REDIR_CODE" = "301" || test "$REDIR_CODE" = "308"
+          HTTPS_UP_CODE="$(curl -ksS --resolve netsight.test:18443:127.0.0.1 -o /dev/null -w '%{http_code}' https://netsight.test:18443/up)"
+          test "$HTTPS_UP_CODE" = "200"
+          echo "Domain HTTPS smoke checks PASSED."
+
+          # Reset admin resmi dan login sesudahnya, lisensi tetap terkunci.
+          docker exec -e NETSIGHT_RESET_ADMIN_PASSWORD=SmokeReset12345 smoke-app \
+            php artisan netsight:reset-admin-password admin@netsight.xyz
+          LOGIN_BODY="$(curl -sS -H 'Content-Type: application/json' \
+            -d '{"email":"admin@netsight.xyz","password":"SmokeReset12345"}' \
+            http://127.0.0.1:18080/api/auth/login)"
+          echo "$LOGIN_BODY" | grep -q '"token"'
+          echo "Admin reset and login smoke checks PASSED."
+
           VER_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/system/version)"
           echo "/api/system/version HTTP status (unauth, no Accept header): $VER_CODE"
           test "$VER_CODE" = "401" || test "$VER_CODE" = "403"
@@ -399,7 +433,7 @@ jobs:
         if: always()
         run: |
           docker logs smoke-app --tail 40 2>/dev/null || true
-          docker rm -f smoke-web smoke-app smoke-redis smoke-db smoke-genieacs smoke-mongo >/dev/null 2>&1 || true
+          docker rm -f smoke-web-domain smoke-web smoke-app smoke-redis smoke-db smoke-genieacs smoke-mongo >/dev/null 2>&1 || true
           docker network rm netsight-smoke >/dev/null 2>&1 || true
 
   # ---------------------------------------------------------------------------
