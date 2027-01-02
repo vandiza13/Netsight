@@ -7,7 +7,7 @@
         "dev": "vite"
     },
     "devDependencies": {
-        "@tailwindcss/vite": "^4.0.0",
+        "@tailwindcss/vite": "^4.3.5",
         "@types/qrcode": "^1.5.6",
         "@vitejs/plugin-vue": "^6.0.7",
         "axios": "^1.11.0",
