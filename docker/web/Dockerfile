@@ -3,7 +3,7 @@
 # =============================================================================
 # Build from repo root after `npm run build`:
 #   docker build -f docker/web/Dockerfile --build-arg APP_VERSION=1.9.0 -t netsight-web:1.9.0 .
-FROM caddy:2-alpine
+FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
 ARG APP_VERSION=1.9.0
 

@@ -33,7 +33,7 @@ services:
           memory: 1G
 
   db:
-    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325}
     restart: always
     environment:
       - POSTGRES_DB=netsight
@@ -52,7 +52,7 @@ services:
       retries: 5
 
   redis:
-    image: ${REDIS_IMAGE:-redis:7.4-alpine}
+    image: ${REDIS_IMAGE:-redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe}
     restart: always
     command: redis-server --requirepass-file /run/secrets/redis_password
     ports:
@@ -91,7 +91,7 @@ services:
           memory: 512M
 
   mongodb:
-    image: mongo:6
+    image: ${MONGO_IMAGE:-mongo:7.0@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208}
     restart: always
     command: --wiredTigerCacheSizeGB 0.25
     volumes:

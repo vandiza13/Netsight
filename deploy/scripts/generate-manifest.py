@@ -45,9 +45,9 @@ def build_manifest(args: argparse.Namespace) -> dict:
             "genieacs": args.genieacs_image,
         },
         "infrastructure": {
-            "postgres": "postgres:17-alpine",
-            "redis": "redis:7.4-alpine",
-            "mongodb": "mongo:6",
+            "postgres": "postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+            "redis": "redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+            "mongodb": "mongo:7.0@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208",
             "genieacs": args.genieacs_image,
         },
         "changelog_url": args.changelog_url

@@ -54,6 +54,11 @@ env:
   WEB_IMAGE_NAME: ghcr.io/vandiza13/netsight-web
   VPN_IMAGE_NAME: ghcr.io/vandiza13/netsight-vpn
   GENIEACS_IMAGE: drumsergio/genieacs:1.2.16.10@sha256:6f5eb1cce0cd5ac7d23332a5a1becd417004b4dcb87eac8e5d03024711f83671
+  POSTGRES_IMAGE: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+  REDIS_IMAGE: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+  MONGO_IMAGE: mongo:7.0@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208
+  MONGO_LEGACY_IMAGE: mongo:6.0@sha256:8b6d8f5bbedb25cb73517b65cf99f13aeb75ad5b157a56c479287a840bbad3ac
+  ALPINE_IMAGE: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -75,10 +80,10 @@ jobs:
       build_bundle: ${{ steps.meta.outputs.build_bundle }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Checkout Netsight Core
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: vandiza13/Netsight-core
           path: packages/vandiza/netsight-core
@@ -117,10 +122,21 @@ jobs:
           echo "Building APP=${APP_VERSION} VPN=${VPN_VERSION} SHA=${SHORT_SHA} CHANNEL=${CHANNEL} BUNDLE=${BUILD_BUNDLE}"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
+
+      - name: Setup PHP for Composer Audit
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+
+      - name: Dependency Audit Gate
+        run: |
+          composer audit --locked --no-interaction
+          npm audit --audit-level=moderate
 
       - name: Install Dependencies & Build Frontend Assets
         env:
@@ -130,18 +146,18 @@ jobs:
           npm run build
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Build and push netsight-app (sha tag)
         id: build_app
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: Dockerfile
@@ -155,7 +171,7 @@ jobs:
 
       - name: Build and push netsight-web (sha tag)
         id: build_web
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: docker/web/Dockerfile
@@ -193,7 +209,7 @@ jobs:
       - name: Build and push netsight-vpn (conditional)
         id: build_vpn
         if: steps.vpn_check.outputs.rebuild == 'true'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: ./docker/vpn
           file: docker/vpn/Dockerfile
@@ -224,7 +240,7 @@ jobs:
     needs: build
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Validate Compose Templates
         run: |
@@ -248,7 +264,7 @@ jobs:
           echo "All Compose templates and netsight-ctl unit tests valid."
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -263,6 +279,79 @@ jobs:
           docker pull "$APP_REF"
           docker pull "$WEB_REF"
           docker pull "$VPN_REF"
+
+      - name: Scan App Image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          vuln-type: os,library
+
+      - name: Scan Web Image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.WEB_IMAGE_NAME }}@${{ needs.build.outputs.web_digest }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          vuln-type: os,library
+
+      - name: Scan VPN Image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.VPN_IMAGE_NAME }}@${{ needs.build.outputs.vpn_digest }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          vuln-type: os,library
+
+      - name: Scan Infrastructure Images
+        run: |
+          set -e
+          for ref in "$POSTGRES_IMAGE" "$REDIS_IMAGE" "$MONGO_IMAGE" "$GENIEACS_IMAGE"; do
+            docker pull "$ref"
+          done
+      - name: Scan PostgreSQL Image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.POSTGRES_IMAGE }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          vuln-type: os,library
+      - name: Scan Redis Image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb0d9c
+        with:
+          image-ref: ${{ env.REDIS_IMAGE }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          vuln-type: os,library
+      - name: Scan MongoDB Image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.MONGO_IMAGE }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          vuln-type: os,library
+      - name: Scan GenieACS Image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.GENIEACS_IMAGE }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          vuln-type: os,library
 
       - name: Verify Image Hygiene (no secrets/debug scripts/git)
         env:
@@ -319,13 +408,15 @@ jobs:
           docker network create netsight-smoke
           docker volume create netsight-smoke-vpn-data >/dev/null
           docker volume create netsight-smoke-vpn-sock >/dev/null
+          docker volume create netsight-smoke-mongo-data >/dev/null
           docker run -d --name smoke-db --network netsight-smoke --network-alias db \
             -e POSTGRES_DB=netsight -e POSTGRES_USER=netsight -e POSTGRES_PASSWORD="$DB_PASS" \
-            postgres:17-alpine
+            "$POSTGRES_IMAGE"
           docker run -d --name smoke-redis --network netsight-smoke --network-alias redis \
-            redis:7.4-alpine redis-server --requirepass "$REDIS_PASS"
+            "$REDIS_IMAGE" redis-server --requirepass "$REDIS_PASS"
           docker run -d --name smoke-mongo --network netsight-smoke --network-alias mongodb \
-            mongo:6 --wiredTigerCacheSizeGB 0.25
+            -v netsight-smoke-mongo-data:/data/db \
+            "$MONGO_LEGACY_IMAGE" --wiredTigerCacheSizeGB 0.25
           docker run -d --name smoke-genieacs --network netsight-smoke --network-alias genieacs \
             -e GENIEACS_MONGODB_CONNECTION_URL=mongodb://mongodb:27017/genieacs \
             -e GENIEACS_EXT_DIR=/opt/genieacs/ext \
@@ -494,6 +585,38 @@ jobs:
           done
           docker exec smoke-genieacs sh -c 'grep -q "\"version\": \"1.2.16\"" /opt/genieacs/package.json'
           echo "GenieACS 1.2.16 CWMP, NBI, dan file server smoke checks PASSED."
+          # Bukti migrasi data lama: dump MongoDB 6, recreate MongoDB 7 di
+          # volume yang sama, GenieACS harus tetap membaca NBI. FCV tetap 6.0
+          # pada tahap ini agar rollback image lama masih mungkin.
+          docker exec smoke-mongo mongodump --archive --gzip > /tmp/smoke-mongodb6.archive.gz
+          test -s /tmp/smoke-mongodb6.archive.gz
+          docker rm -f smoke-genieacs smoke-mongo >/dev/null
+          docker run -d --name smoke-mongo --network netsight-smoke --network-alias mongodb \
+            -v netsight-smoke-mongo-data:/data/db \
+            "$MONGO_IMAGE" --wiredTigerCacheSizeGB 0.25
+          for i in $(seq 1 30); do
+            docker exec smoke-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" 2>/dev/null | grep -q '^1$' && break
+            sleep 2
+          done
+          docker exec smoke-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" | grep -q '^1$'
+          docker exec smoke-mongo mongosh --quiet --eval "db.adminCommand({getParameter:1,featureCompatibilityVersion:1}).featureCompatibilityVersion.version" | grep -q '6.0'
+          docker run -d --name smoke-genieacs --network netsight-smoke --network-alias genieacs \
+            -e GENIEACS_MONGODB_CONNECTION_URL=mongodb://mongodb:27017/genieacs \
+            -e GENIEACS_EXT_DIR=/opt/genieacs/ext \
+            -e GENIEACS_UI_JWT_SECRET=smoke-secret \
+            "$GENIEACS_IMAGE"
+          for i in $(seq 1 30); do
+            if docker exec smoke-app php -r '$c=stream_context_create(["http"=>["timeout"=>3]]); $n=@file_get_contents("http://genieacs:7557/devices/?projection=_id",false,$c); exit($n!==false ? 0 : 1);'; then
+              break
+            fi
+            if [ "$i" = "30" ]; then
+              docker logs smoke-genieacs --tail 80
+              docker logs smoke-mongo --tail 80
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "MongoDB 6 ke 7 dengan volume lama dan GenieACS smoke checks PASSED."
           VPN_READY_SECONDS=""
           while [ "$(( $(date +%s) - VPN_START ))" -lt 300 ]; do
             if [ "$(docker exec smoke-vpn sh -c 'cat /run/netsight-vpn/bootstrap.state 2>/dev/null' || true)" = "ready" ]; then
@@ -535,7 +658,7 @@ jobs:
           docker logs smoke-app --tail 40 2>/dev/null || true
           docker rm -f smoke-web-domain smoke-web smoke-app smoke-vpn smoke-redis smoke-db smoke-genieacs smoke-mongo >/dev/null 2>&1 || true
           docker network rm netsight-smoke >/dev/null 2>&1 || true
-          docker volume rm netsight-smoke-vpn-data netsight-smoke-vpn-sock >/dev/null 2>&1 || true
+          docker volume rm netsight-smoke-vpn-data netsight-smoke-vpn-sock netsight-smoke-mongo-data >/dev/null 2>&1 || true
 
   # ---------------------------------------------------------------------------
   # 3. Promote Tested Digests & Publish Manifest (+ Optional Offline Bundle)
@@ -546,10 +669,10 @@ jobs:
     needs: [build, smoke-test]
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -589,14 +712,18 @@ jobs:
           docker pull "$WEB_SRC"
           docker pull "$VPN_SRC"
           docker pull "$GENIEACS_IMAGE"
-          docker pull postgres:17-alpine
-          docker pull redis:7.4-alpine
-          docker pull mongo:6
-          docker pull alpine:3.20
+          docker pull "$POSTGRES_IMAGE"
+          docker pull "$REDIS_IMAGE"
+          docker pull "$MONGO_IMAGE"
+          docker pull "$ALPINE_IMAGE"
           docker tag "$APP_SRC" "${{ env.APP_IMAGE_NAME }}:${APP_VER}"
           docker tag "$WEB_SRC" "${{ env.WEB_IMAGE_NAME }}:${APP_VER}"
           docker tag "$VPN_SRC" "${{ env.VPN_IMAGE_NAME }}:${VPN_VER}"
           docker tag "$GENIEACS_IMAGE" "drumsergio/genieacs:1.2.16.10"
+          docker tag "$POSTGRES_IMAGE" postgres:17-alpine
+          docker tag "$REDIS_IMAGE" redis:7.4-alpine
+          docker tag "$MONGO_IMAGE" mongo:7.0
+          docker tag "$ALPINE_IMAGE" alpine:3.25
 
           BUNDLE_FILE="dist/netsight-bundle-${APP_VER}.tar.zst"
           set -o pipefail
@@ -607,8 +734,8 @@ jobs:
             "drumsergio/genieacs:1.2.16.10" \
             postgres:17-alpine \
             redis:7.4-alpine \
-            mongo:6 \
-            alpine:3.20 \
+            mongo:7.0 \
+            alpine:3.25 \
             | zstd -T0 -6 -o "$BUNDLE_FILE"
           test "$(stat -c%s "$BUNDLE_FILE")" -gt 10485760
           ls -lh "$BUNDLE_FILE"
@@ -676,7 +803,7 @@ jobs:
           cat dist/SHA256SUMS
 
       - name: Upload Release Artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: netsight-release-${{ needs.build.outputs.app_version }}-${{ needs.build.outputs.channel }}
           path: dist/*
@@ -701,7 +828,7 @@ jobs:
 
       - name: Publish GitHub Release (on SemVer tag)
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           generate_release_notes: true
           files: dist/*
@@ -716,7 +843,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'demo'
     steps:
       - name: Pull Immutable Images & Update Demo App/Web
-        uses: appleboy/ssh-action@v1.2.5
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           GITHUB_TOKEN: ${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
           APP_REF: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}
@@ -838,7 +965,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'
     steps:
       - name: Pull Image & Canary Rolling Update Tenants
-        uses: appleboy/ssh-action@v1.2.5
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           GITHUB_TOKEN: ${{ secrets.NETSIGHT_CORE_TOKEN || secrets.GITHUB_TOKEN }}
           APP_REF: ${{ env.APP_IMAGE_NAME }}@${{ needs.build.outputs.app_digest }}

@@ -5,7 +5,7 @@
 # ---------------------------------------------------------------------------
 # Stage 1: Composer Dependencies
 # ---------------------------------------------------------------------------
-FROM composer:2 AS composer-deps
+FROM composer:2@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e AS composer-deps
 
 WORKDIR /app
 
@@ -25,7 +25,7 @@ RUN composer install \
 # ---------------------------------------------------------------------------
 # Stage 2: Final Production Image
 # ---------------------------------------------------------------------------
-FROM php:8.4-fpm-alpine AS final
+FROM php:8.4-fpm-alpine@sha256:d17ceb771c11fd5d5afa8c5a520224a0dc21fa9ed86800e5d7d0b5dd53305a8f AS final
 
 ARG APP_VERSION=1.9.0
 
@@ -65,7 +65,7 @@ RUN docker-php-ext-install \
     snmp
 
 # Install Redis extension via PECL
-RUN pecl install redis \
+RUN pecl install redis-6.4.0 \
     && docker-php-ext-enable redis
 
 # Clean up build dependencies
@@ -86,11 +86,12 @@ COPY . .
 # Ensure local .env is never included in the production image
 RUN rm -f .env
 
-# Copy composer binary from composer image
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+# Composer hanya dipakai saat build, tidak ditinggalkan di runtime image.
+COPY --from=composer-deps /usr/bin/composer /usr/local/bin/composer-build
 
 # Regenerate optimized autoloader with full application classes
-RUN composer dump-autoload --optimize --no-dev --classmap-authoritative
+RUN composer-build dump-autoload --optimize --no-dev --classmap-authoritative \
+    && rm -f /usr/local/bin/composer-build
 
 # Copy supervisord configuration and runtime entrypoint
 COPY docker/supervisord.conf /etc/supervisord.conf

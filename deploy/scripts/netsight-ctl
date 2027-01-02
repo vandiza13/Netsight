@@ -43,6 +43,13 @@ SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+][A-Za-z0-9.\-]+)?$")
 OFFICIAL_LICENSE_PUBLIC_KEY = "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuxNZMVSnTA6PpRJOJSMl\nn9T6ivjhi6uJkyQKrmhxukTqEITHzu0YH2uo3kANk+CnPcfbd+mPAfU7wY1Dq21m\nQRtEkfE586Wl8KEL1axz0XrPcJGTiRdC7Vopx42GBxHQxJDAYEu0zORU2zMoDjXT\nSHHeJGXU96pst8aKbCq6EAyLSavMqMkqzZHV08uY05mGzrwkztEXpfqcuGgGD+/y\n1NF69d4xfLFcps24RmowZgszrhMhBMEQPB/xb80t93Hy9edwZ+rcSpny+9cRPCcv\nsaQ/OivGOzQoZQBnZPeBMg7r1IOVMYDWT9JAH8nTM4qw8L1dviQouAd8hSdrOjum\nxwIDAQAB\n-----END PUBLIC KEY-----"
 OFFICIAL_LICENSE_PUBLIC_KEY_ENV = '"' + OFFICIAL_LICENSE_PUBLIC_KEY.replace("\n", "\\n") + '"'
 DEFAULT_GENIEACS_IMAGE = "drumsergio/genieacs:1.2.16.10@sha256:6f5eb1cce0cd5ac7d23332a5a1becd417004b4dcb87eac8e5d03024711f83671"
+DEFAULT_POSTGRES_IMAGE = "postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
+DEFAULT_REDIS_IMAGE = "redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+DEFAULT_MONGO_IMAGE = "mongo:7.0@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208"
+LEGACY_POSTGRES_IMAGE = "postgres:17-alpine"
+LEGACY_REDIS_IMAGE = "redis:7.4-alpine"
+LEGACY_MONGO_IMAGE = "mongo:6"
+BACKUP_HELPER_IMAGE = "alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 
 
 # =============================================================================
@@ -340,6 +347,9 @@ def format_env_images(
     app_version: str,
     vpn_version: str,
     genieacs_image: str = DEFAULT_GENIEACS_IMAGE,
+    postgres_image: str = DEFAULT_POSTGRES_IMAGE,
+    redis_image: str = DEFAULT_REDIS_IMAGE,
+    mongo_image: str = DEFAULT_MONGO_IMAGE,
 ) -> str:
     return "\n".join(
         [
@@ -350,6 +360,9 @@ def format_env_images(
             f"WEB_IMAGE={web_image}",
             f"VPN_IMAGE={vpn_image}",
             f"GENIEACS_IMAGE={genieacs_image}",
+            f"POSTGRES_IMAGE={postgres_image}",
+            f"REDIS_IMAGE={redis_image}",
+            f"MONGO_IMAGE={mongo_image}",
             "",
         ]
     )
@@ -405,9 +418,12 @@ def validate_manifest_schema(data: dict) -> List[str]:
 
 def manifest_images(manifest: dict) -> Dict[str, str]:
     images = dict(manifest.get("images") or {})
+    infrastructure = manifest.get("infrastructure") or {}
     if not images.get("genieacs"):
-        infrastructure = manifest.get("infrastructure") or {}
         images["genieacs"] = str(infrastructure.get("genieacs") or DEFAULT_GENIEACS_IMAGE)
+    images["postgres"] = str(infrastructure.get("postgres") or DEFAULT_POSTGRES_IMAGE)
+    images["redis"] = str(infrastructure.get("redis") or DEFAULT_REDIS_IMAGE)
+    images["mongodb"] = str(infrastructure.get("mongodb") or DEFAULT_MONGO_IMAGE)
     return {key: str(value) for key, value in images.items()}
 
 
@@ -671,7 +687,7 @@ def pull_or_load_images(manifest: dict, bundle_path: Optional[Path], include_vpn
         return
 
     images = manifest_images(manifest)
-    to_pull = [images["app"], images["web"], images["genieacs"]]
+    to_pull = [images["app"], images["web"], images["genieacs"], images["postgres"], images["redis"], images["mongodb"]]
     if include_vpn:
         to_pull.append(images["vpn"])
     for ref in to_pull:
@@ -756,7 +772,7 @@ def backup_instance(install_dir: Path, out_dir: Path, keep: int = 14) -> Path:
                 [
                     "docker", "run", "--rm",
                     "-v", f"{vol_name}:/src:ro",
-                    "alpine:3.20",
+                    BACKUP_HELPER_IMAGE,
                     "tar", "-czf", "-", "-C", "/src", ".",
                 ],
                 check=False,
@@ -878,7 +894,7 @@ def restore_database_from_archive(install_dir: Path, archive_path: Path) -> None
                 raise RuntimeError(f"Nama volume {logical} tidak ditemukan saat restore.")
             print(f"Merestore volume {logical}...")
             run_cmd(
-                ["docker", "run", "--rm", "-i", "-v", f"{vol_name}:/dst", "alpine:3.20",
+                ["docker", "run", "--rm", "-i", "-v", f"{vol_name}:/dst", BACKUP_HELPER_IMAGE,
                  "sh", "-c", "find /dst -mindepth 1 -delete && tar -xzf - -C /dst"],
                 input_bytes=volume_archive.read_bytes(),
             )
@@ -1413,16 +1429,19 @@ def cmd_install(args: argparse.Namespace) -> int:
                 "web": f"{reg}/netsight-web:{app_ver}",
                 "vpn": f"{reg}/netsight-vpn:{vpn_ver}",
                 "genieacs": DEFAULT_GENIEACS_IMAGE,
+                "postgres": DEFAULT_POSTGRES_IMAGE,
+                "redis": DEFAULT_REDIS_IMAGE,
+                "mongodb": DEFAULT_MONGO_IMAGE,
             }
             if args.bundle:
                 load_offline_bundle(Path(args.bundle))
             else:
-                for ref in ([images["app"], images["web"], images["genieacs"]] + ([images["vpn"]] if vpn_enabled else [])):
+                for ref in ([images["app"], images["web"], images["genieacs"], images["postgres"], images["redis"], images["mongodb"]] + ([images["vpn"]] if vpn_enabled else [])):
                     run_cmd(["docker", "pull", ref])
 
         write_private_text(
             install_dir / ".env.images",
-            format_env_images(images["app"], images["web"], images["vpn"], app_ver, vpn_ver, images["genieacs"]),
+            format_env_images(images["app"], images["web"], images["vpn"], app_ver, vpn_ver, images["genieacs"], images["postgres"], images["redis"], images["mongodb"]),
             0o640,
         )
 
@@ -1587,6 +1606,7 @@ def cmd_update(args: argparse.Namespace) -> int:
         print(f"  app image : {images['app']}")
         print(f"  web image : {images['web']}")
         print(f"  ACS image : {images['genieacs']}")
+        print(f"  MongoDB   : {images['mongodb']}")
         print(f"  vpn update: {'YA (restart vpn)' if update_vpn else 'Tidak (tunnel VPN tetap hidup)'}")
         print(f"  setup-acs : {'YA' if manifest.get('requires_acs_setup') else 'Tidak'}")
 
@@ -1712,6 +1732,16 @@ def cmd_update(args: argparse.Namespace) -> int:
                     set_env_value(prev_text, "GENIEACS_IMAGE", previous_genieacs),
                     encoding="utf-8",
                 )
+            previous_images = load_env_images(install_dir)
+            prev_text = prev_env_images_path.read_text(encoding="utf-8")
+            for key, legacy in (
+                ("POSTGRES_IMAGE", LEGACY_POSTGRES_IMAGE),
+                ("REDIS_IMAGE", LEGACY_REDIS_IMAGE),
+                ("MONGO_IMAGE", LEGACY_MONGO_IMAGE),
+            ):
+                if not previous_images.get(key):
+                    prev_text = set_env_value(prev_text, key, load_env(install_dir).get(key, legacy))
+            prev_env_images_path.write_text(prev_text, encoding="utf-8")
 
         prev_vpn_img = load_env_images(install_dir).get("VPN_IMAGE", images["vpn"])
         prev_vpn_ver = load_env_images(install_dir).get("VPN_VERSION", str(manifest["vpn_version"]).lstrip("v"))
@@ -1719,13 +1749,33 @@ def cmd_update(args: argparse.Namespace) -> int:
         new_vpn_ver = str(manifest["vpn_version"]).lstrip("v") if update_vpn else prev_vpn_ver
 
         env_images_path.write_text(
-            format_env_images(images["app"], images["web"], new_vpn_img, target, new_vpn_ver, images["genieacs"]),
+            format_env_images(images["app"], images["web"], new_vpn_img, target, new_vpn_ver, images["genieacs"], images["postgres"], images["redis"], images["mongodb"]),
             encoding="utf-8",
         )
 
         compose = build_compose_base_cmd(install_dir, vpn_enabled)
 
         try:
+            # 5a. Infrastruktur dipin digest. MongoDB 7 membaca data FCV 6.0
+            # dari MongoDB 6, FCV sengaja belum dinaikkan agar rollback ke
+            # image lama tetap mungkin. Backup mongodump sudah dibuat di atas.
+            print("Memperbarui infrastruktur PostgreSQL, Redis, MongoDB, dan GenieACS...")
+            infra_pull_flags = ["--pull", "never"] if args.bundle else []
+            run_cmd(compose + ["up", "-d", "--no-build"] + infra_pull_flags + ["db", "redis", "mongodb", "genieacs"])
+            mongo_ready = False
+            for _ in range(30):
+                probe = run_cmd(
+                    compose + ["exec", "-T", "mongodb", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"],
+                    check=False,
+                    capture=True,
+                )
+                if probe.returncode == 0 and b"1" in probe.stdout:
+                    mongo_ready = True
+                    break
+                time.sleep(2)
+            if not mongo_ready:
+                raise RuntimeError("MongoDB tidak siap sesudah upgrade infrastruktur.")
+
             # 5. Run backward-compatible migrations with NEW image before switching live app
             print("Menjalankan migrasi database (expand-and-contract)...")
             run_cmd(compose + ["run", "--rm", "--no-deps", "app", "php", "artisan", "migrate", "--force"])
@@ -1764,7 +1814,7 @@ def cmd_update(args: argparse.Namespace) -> int:
             if prev_env_images_path.is_file():
                 print("→ Melakukan AUTO-ROLLBACK ke versi sebelumnya...")
                 shutil.copy2(prev_env_images_path, env_images_path)
-                rollback_services = ["app", "web", "genieacs"] + (["vpn"] if update_vpn else [])
+                rollback_services = ["db", "redis", "mongodb", "genieacs", "app", "web"] + (["vpn"] if update_vpn else [])
                 run_cmd(compose + ["up", "-d", "--no-build"] + rollback_services, check=False)
                 run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "config:cache"], check=False)
                 run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "route:cache"], check=False)
@@ -1810,7 +1860,7 @@ def cmd_rollback(args: argparse.Namespace) -> int:
         if curr_backup.is_file():
             shutil.copy2(curr_backup, prev_env)
         compose = build_compose_base_cmd(install_dir, is_vpn_enabled(install_dir))
-        run_cmd(compose + ["up", "-d", "--no-build", "app", "web", "genieacs"])
+        run_cmd(compose + ["up", "-d", "--no-build", "db", "redis", "mongodb", "genieacs", "app", "web"])
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "config:cache"], check=False)
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "route:cache"], check=False)
         run_cmd(compose + ["exec", "-T", "app", "php", "artisan", "queue:restart"], check=False)
