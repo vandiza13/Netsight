@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Mockery;
 use Mockery\MockInterface;
+use Tests\Concerns\FakeLicensedState;
 use Tests\TestCase;
 use Vandiza\NetsightCore\Jobs\BulkAcsOperationJob;
 use Vandiza\NetsightCore\Models\AcsAlert;
@@ -24,7 +25,7 @@ use Vandiza\NetsightCore\Services\GenieAcsService;
 
 class AcsSecurityAndAuditTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakeLicensedState, RefreshDatabase;
 
     private StaffNoc $tier1;
     private StaffNoc $tier2;
@@ -36,8 +37,7 @@ class AcsSecurityAndAuditTest extends TestCase
         parent::setUp();
 
         // Bypass remote license check in unit/feature test environment
-        Config::set('netsight.license.key', 'test-license-key');
-        Cache::put('netsight_license_status', 'valid', 3600);
+        $this->setUpFakeLicensedState();
 
         $this->tier1 = StaffNoc::create([
             'name' => 'Teknisi Lapangan',

@@ -9,6 +9,12 @@ Aturan penomoran versi (**SemVer `vMAJOR.MINOR.PATCH`** — detail lengkap di `d
 
 ---
 
+## [1.10.19] - 2027-01-02
+
+- **[SECURITY]** Lisensi kedaluwarsa atau tidak valid kini juga menghentikan pekerjaan latar: polling SNMP router dan OLT, sinkronisasi user PPPoE, sinkronisasi perangkat dan task ACS, operasi bulk ACS, evaluasi alert ACS, agregasi traffic, dan sinkronisasi VPN. Gagal tertutup, data lama tidak dihapus, pekerjaan jalan lagi sesudah lisensi sah. Offline grace yang sama dengan HTTP berlaku, maks 72 jam sejak valid terakhir dan tidak lewat masa lisensi. Watchdog sesi Torch tetap jalan demi keamanan router.
+- **[SECURITY]** `trustProxies` dipersempit dari semua proxy menjadi rentang privat dan loopback di Netsight dan Central. Header `X-Forwarded-For` palsu dari klien publik langsung diabaikan, IP asli untuk rate limit login dan trial tetap terbaca lewat proxy privat. Topologi lain dapat menimpa lewat env `TRUSTED_PROXIES`.
+- **[FIXED]** Test lisensi, ACS, SNMP, autentikasi, RBAC, dan update diselaraskan ke kontrak v1.10.18: aktivasi wajib sesi admin penuh, signed state wajib, status publik hanya status dan banner.
+
 ## [1.10.18] - 2027-01-02
 
 - **[SECURITY]** Admin awal tidak lagi memakai password default. `netsight-ctl` membuat password acak saat fresh install, meneruskannya hanya sebagai env sementara `NETSIGHT_ADMIN_PASSWORD` ke seeder, dan mencetaknya sekali di akhir install. Seeder hanya membuat admin bila belum ada; install ulang tidak mereset password atau TOTP, dan password tidak disimpan plaintext di `.env`.

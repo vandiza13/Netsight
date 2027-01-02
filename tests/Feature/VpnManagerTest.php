@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Tests\Concerns\FakeLicensedState;
 use Tests\TestCase;
 use Vandiza\NetsightCore\Models\AuditLog;
 use Vandiza\NetsightCore\Models\Router;
@@ -17,7 +18,7 @@ use Vandiza\NetsightCore\Services\VpnManagerService;
 
 class VpnManagerTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakeLicensedState, RefreshDatabase;
 
     private StaffNoc $tier1;
     private StaffNoc $tier2;
@@ -28,8 +29,7 @@ class VpnManagerTest extends TestCase
     {
         parent::setUp();
 
-        Config::set('netsight.license.key', 'test-license-key');
-        Cache::put('netsight_license_status', 'valid', 3600);
+        $this->setUpFakeLicensedState();
 
         // Simulate On-Premise / offline socket path so tests never touch host sockets
         Config::set('netsight.vpn.enabled', false);

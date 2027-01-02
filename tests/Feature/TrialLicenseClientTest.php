@@ -48,6 +48,16 @@ class TrialLicenseClientTest extends TestCase
         Config::set('netsight.license.public_key', openssl_pkey_get_details($resource)['key']);
         Config::set('netsight.license.key', '');
         Cache::forget(LicenseGuardMiddleware::CACHE_KEY);
+
+        // Aktivasi lisensi dan trial wajib sesi admin penuh sejak v1.10.18.
+        Sanctum::actingAs(StaffNoc::create([
+            'name' => 'Owner Admin',
+            'email' => 'owner-admin@example.test',
+            'password_hash' => Hash::make('StrongPass!123'),
+            'role' => 'ADMIN',
+            'is_active' => true,
+            'must_change_password' => false,
+        ]), ['*']);
     }
 
     protected function tearDown(): void
@@ -163,11 +173,12 @@ class TrialLicenseClientTest extends TestCase
 
         $this->getJson('/api/settings/license-check')
             ->assertOk()
-            ->assertJsonPath('plan', 'trial');
+            ->assertJsonPath('status', 'valid');
     }
 
     public function test_dashboard_trial_duplicate_does_not_unlock_features(): void
     {
+        Config::set('netsight.license.machine_fingerprint', hash('sha256', 'machine-a'));
         Http::fake([
             'https://central.test/api/v1/trial-requests' => Http::response([
                 'message' => 'Trial sudah pernah dibuat.',
@@ -205,7 +216,7 @@ class TrialLicenseClientTest extends TestCase
             'is_active' => true,
             'must_change_password' => false,
         ]);
-        Sanctum::actingAs($admin);
+        Sanctum::actingAs($admin, ['*']);
 
         $this->postJson('/api/settings/license', ['license_key' => 'NS-PAID-KEY'])
             ->assertOk()
@@ -263,8 +274,7 @@ class TrialLicenseClientTest extends TestCase
 
         $this->getJson('/api/settings/license-check')
             ->assertOk()
-            ->assertJsonPath('plan', 'trial')
-            ->assertJsonPath('trial_days_left', 7)
+            ->assertJsonPath('status', 'valid')
             ->assertJsonPath('banner', 'Trial habis 7 hari lagi.');
     }
 
@@ -278,7 +288,7 @@ class TrialLicenseClientTest extends TestCase
         ]);
         $this->getJson('/api/settings/license-check')
             ->assertOk()
-            ->assertJsonPath('offline_grace', true);
+            ->assertJsonPath('status', 'valid');
 
         // Lewat 72 jam sejak valid terakhir.
         $statePath = storage_path('app/license-state.json');

@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Tests\Concerns\FakeLicensedState;
 use Tests\TestCase;
 use Vandiza\NetsightCore\Models\Router;
 use Vandiza\NetsightCore\Models\StaffNoc;
@@ -14,6 +15,7 @@ use Vandiza\NetsightCore\Services\TorchGuardrailService;
 
 class ApiFuzzTest extends TestCase
 {
+    use FakeLicensedState;
     use RefreshDatabase, WithFaker;
 
     private StaffNoc $staff;
@@ -23,8 +25,7 @@ class ApiFuzzTest extends TestCase
     {
         parent::setUp();
 
-        Config::set('netsight.license.key', 'test-license-key');
-        Cache::put('netsight_license_status', 'valid', 3600);
+        $this->setUpFakeLicensedState();
         
         $this->staff = StaffNoc::factory()->create([
             'role' => 'TIER_2'

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Config;
 use Mockery;
 use Mockery\MockInterface;
 use RouterOS\Client;
+use Tests\Concerns\FakeLicensedState;
 use Tests\TestCase;
 use Vandiza\NetsightCore\Models\AuditLog;
 use Vandiza\NetsightCore\Models\Router;
@@ -16,7 +17,7 @@ use Vandiza\NetsightCore\Services\MikrotikApiService;
 
 class AuditTrailTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakeLicensedState, RefreshDatabase;
 
     private StaffNoc $staff;
     private Router $router;
@@ -26,8 +27,7 @@ class AuditTrailTest extends TestCase
         parent::setUp();
 
         Cache::flush();
-        Config::set('netsight.license.key', 'test-license-key');
-        Cache::put('netsight_license_status', 'valid', 3600);
+        $this->setUpFakeLicensedState();
 
         $this->staff = StaffNoc::factory()->create([
             'role' => 'TIER_2',

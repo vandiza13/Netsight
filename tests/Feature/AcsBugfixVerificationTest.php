@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Mockery;
 use Mockery\MockInterface;
+use Tests\Concerns\FakeLicensedState;
 use Tests\TestCase;
 use Vandiza\NetsightCore\Jobs\EvaluateAcsAlertsJob;
 use Vandiza\NetsightCore\Jobs\SyncAcsTasksJob;
@@ -27,7 +28,7 @@ use Vandiza\NetsightCore\Services\GenieAcsService;
 
 class AcsBugfixVerificationTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakeLicensedState, RefreshDatabase;
 
     private StaffNoc $admin;
 
@@ -35,8 +36,7 @@ class AcsBugfixVerificationTest extends TestCase
     {
         parent::setUp();
 
-        Config::set('netsight.license.key', 'test-license-key');
-        Cache::put('netsight_license_status', 'valid', 3600);
+        $this->setUpFakeLicensedState();
         Cache::put('acs_last_sync_dispatched_' . md5('public'), true, 3600);
 
         $this->admin = StaffNoc::create([

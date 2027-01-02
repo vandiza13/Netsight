@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\FakeLicensedState;
 use Tests\TestCase;
 use Vandiza\NetsightCore\Http\Controllers\Api\SystemUpdateController;
 use Vandiza\NetsightCore\Http\Middleware\LicenseGuardMiddleware;
@@ -15,13 +16,12 @@ use Vandiza\NetsightCore\Models\StaffNoc;
 
 class SystemUpdateCheckTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakeLicensedState, RefreshDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Config::set('netsight.license.key', 'test-license-key');
-        Cache::put(LicenseGuardMiddleware::CACHE_KEY, 'valid', 3600);
+        $this->setUpFakeLicensedState();
         Cache::forget(SystemUpdateController::CACHE_KEY);
         Config::set('netsight.version', '1.9.0');
         Config::set('netsight.updates.enabled', true);

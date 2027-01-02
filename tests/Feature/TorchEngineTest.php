@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Mockery;
 use RouterOS\Client;
+use Tests\Concerns\FakeLicensedState;
 use Tests\TestCase;
 use Vandiza\NetsightCore\Models\Router;
 use Vandiza\NetsightCore\Models\StaffNoc;
@@ -18,7 +19,7 @@ use Vandiza\NetsightCore\Services\TorchGuardrailService;
 
 class TorchEngineTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakeLicensedState, RefreshDatabase;
 
     private StaffNoc $tier1User;
     private StaffNoc $tier2User;
@@ -31,8 +32,7 @@ class TorchEngineTest extends TestCase
         parent::setUp();
 
         Cache::flush();
-        Config::set('netsight.license.key', 'test-license-key');
-        Cache::put('netsight_license_status', 'valid', 3600);
+        $this->setUpFakeLicensedState();
 
         $this->tier1User = StaffNoc::create([
             'name' => 'Teknisi Lapangan',

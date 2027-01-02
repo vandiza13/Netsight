@@ -40,8 +40,25 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Trust all proxies (needed for Nginx SSL termination)
-        $middleware->trustProxies(at: '*');
+        // Percayai X-Forwarded-For hanya dari proxy privat atau loopback
+        // (Caddy atau reverse proxy lokal di jaringan Docker atau host yang
+        // sama, termasuk proxy TLS di depannya). Klien publik langsung tidak
+        // dipercaya, jadi header palsu dari internet diabaikan dan IP asli
+        // untuk rate limit login tetap terbaca dari rantai proxy privat.
+        // Topologi lain dapat menimpa lewat env TRUSTED_PROXIES, pisah koma.
+        $trustedProxies = array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('TRUSTED_PROXIES', ''))
+        )));
+        $middleware->trustProxies(at: $trustedProxies !== [] ? $trustedProxies : [
+            '127.0.0.0/8',
+            '10.0.0.0/8',
+            '172.16.0.0/12',
+            '192.168.0.0/16',
+            '::1/128',
+            'fc00::/7',
+            'fe80::/10',
+        ]);
 
         // Register middleware aliases for RBAC and Audit
         $middleware->alias([

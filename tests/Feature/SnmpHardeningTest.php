@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\FakeLicensedState;
 use Tests\TestCase;
 use Vandiza\NetsightCore\Http\Middleware\AuditLogMiddleware;
 use Vandiza\NetsightCore\Jobs\PollOltSnmpJob;
@@ -19,14 +20,13 @@ use Vandiza\NetsightCore\Services\SnmpHealthService;
 
 class SnmpHardeningTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakeLicensedState, RefreshDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
         Cache::flush();
-        Config::set('netsight.license.key', 'test-license-key');
-        Cache::put('netsight_license_status', 'valid', 3600);
+        $this->setUpFakeLicensedState();
     }
 
     private function staff(string $role): StaffNoc

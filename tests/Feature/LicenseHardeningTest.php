@@ -68,6 +68,9 @@ class LicenseHardeningTest extends TestCase
         Config::set('netsight.license.public_key', $this->publicKey);
         Config::set('netsight.license.key', '');
         Cache::forget(LicenseGuardMiddleware::CACHE_KEY);
+
+        // Aktivasi lisensi wajib sesi admin penuh sejak v1.10.18.
+        Sanctum::actingAs($this->createStaff('ADMIN'), ['*']);
     }
 
     protected function tearDown(): void
@@ -114,7 +117,7 @@ class LicenseHardeningTest extends TestCase
     {
         return StaffNoc::create([
             'name' => "User {$role}",
-            'email' => strtolower($role) . '@example.test',
+            'email' => strtolower($role) . '-' . \Illuminate\Support\Str::random(6) . '@example.test',
             'password_hash' => Hash::make('StrongPass!123'),
             'role' => $role,
             'is_active' => true,
@@ -225,8 +228,9 @@ class LicenseHardeningTest extends TestCase
         ]);
 
         // Unauthenticated
+        auth()->forgetGuards();
         $this->postJson('/api/settings/license', ['license_key' => 'NS-REPLACE-1'])
-            ->assertStatus(403);
+            ->assertStatus(401);
         $this->assertSame('NS-ACTIVE-KEY', trim(File::get($this->licenseFile)));
 
         // Non-admin (TIER_2)
@@ -236,7 +240,7 @@ class LicenseHardeningTest extends TestCase
         $this->assertSame('NS-ACTIVE-KEY', trim(File::get($this->licenseFile)));
 
         // Admin allowed
-        Sanctum::actingAs($this->createStaff('ADMIN'));
+        Sanctum::actingAs($this->createStaff('ADMIN'), ['*']);
         $this->postJson('/api/settings/license', ['license_key' => 'NS-REPLACE-ADMIN'])
             ->assertOk()
             ->assertJson(['success' => true]);
